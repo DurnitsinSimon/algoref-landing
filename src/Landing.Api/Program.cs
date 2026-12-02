@@ -33,7 +33,12 @@ if (migrate)
     await db.Database.MigrateAsync();
     return;
 }
-app.UseExceptionHandler();
+app.UseExceptionHandler(new ExceptionHandlerOptions
+{
+    StatusCodeSelector = exception => exception is BadHttpRequestException badRequest
+        ? badRequest.StatusCode
+        : StatusCodes.Status500InternalServerError
+});
 app.UseStatusCodePages();
 app.UseAuthentication();
 app.UseAuthorization();

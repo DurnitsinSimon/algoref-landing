@@ -9,7 +9,8 @@ function Request($method, $path, $expected, $headers = @{}, $body = $null) {
     $params = @{ Uri = "$base$path"; Method = $method; Headers = $headers; TimeoutSec = 10; UseBasicParsing = $true }
     if ($null -ne $body) {
         $params.ContentType = 'application/json; charset=utf-8'
-        $params.Body = [Text.Encoding]::UTF8.GetBytes(($body | ConvertTo-Json -Depth 12))
+        $json = if ($body -is [string]) { $body } else { $body | ConvertTo-Json -Depth 12 }
+        $params.Body = [Text.Encoding]::UTF8.GetBytes($json)
     }
     try {
         $response = Invoke-WebRequest @params
@@ -44,6 +45,7 @@ Request GET $courses 401
 Request GET $courses 403 $member
 Request GET "${courses}?limit=abc" 400 $editor
 Request GET "${courses}?limit=101" 400 $editor
+Request POST '/api/landings' 400 $editor '{invalid'
 
 $slug = 'smoke-' + [guid]::NewGuid().ToString('N')
 $content = @{
