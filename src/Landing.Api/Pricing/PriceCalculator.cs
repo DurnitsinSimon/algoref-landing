@@ -23,7 +23,7 @@ public static class PriceCalculator
         try
         {
             subtotal = quantity * settings.PricePer;
-            total = Round(subtotal * (100m - pct) / 100m);
+            total = Round(subtotal * ((100m - pct) / 100m));
         }
         catch (OverflowException)
         {

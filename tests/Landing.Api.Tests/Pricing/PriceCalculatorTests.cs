@@ -211,6 +211,15 @@ public class PriceCalculatorTests
     }
 
     [Fact]
+    public void Large_representable_total_is_not_rejected()
+    {
+        const decimal price = 1_000_000_000_000_000_000_000_000_000m;
+        var settings = Settings(new[] { new DiscountTier(1, 10m) }, min: 1, max: 1, step: 1, price: price);
+
+        Assert.Equal(900_000_000_000_000_000_000_000_000m, PriceCalculator.Calculate(1, settings).Total);
+    }
+
+    [Fact]
     public void Overflowing_total_is_reported_as_an_error_not_a_crash()
     {
         var error = Assert.Throws<PricingException>(() =>
