@@ -153,4 +153,36 @@ BadQuery '/api/landings?offset=abc' 'offset'
 BadQuery '/api/landings?limit=2147483648' 'limit'
 BadQuery '/api/landings?offset=2147483648' 'offset'
 
+function CheckResponsiveStyles($document, $tabletWidth, $color, $description) {
+    $cover = $document.blocks | Where-Object id -eq 'intro'
+    $widths = $cover.props.primaryButton.style
+    Check ($widths.base.width -eq '100%' -and $widths.md.width -eq $tabletWidth -and
+        $widths.lg.width -eq '280px' -and $cover.props.titleStyle.base.color -eq $color -and
+        $document.theme.breakpointsPx.md -eq 768 -and $document.theme.breakpointsPx.lg -eq 1200) $description
+}
+
+$example = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../docs/examples/responsive-landing.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$example.slug = 'responsive-' + [guid]::NewGuid().ToString('N')
+$responsive = Request POST '/api/landings' 201 $editor $example
+$draftPath = "/api/landings/$($responsive.id)"
+$livePath = "/api/public/landings/$($example.slug)"
+$initial = Request GET $draftPath 200 $editor
+CheckResponsiveStyles $initial.content '240px' '#45218C' 'Opening the draft restores the original responsive styles'
+$null = Request POST "$draftPath/publish" 200 $editor @{ revision = $initial.revision }
+
+$cover = $initial.content.blocks | Where-Object id -eq 'intro'
+$cover.props.primaryButton.style.md.width = '260px'
+$cover.props.titleStyle.base.color = '#114499'
+$saved = Request PUT $draftPath 200 $editor @{ revision = $initial.revision; content = $initial.content }
+$reopened = Request GET $draftPath 200 $editor
+CheckResponsiveStyles $reopened.content '260px' '#114499' 'Reopening restores the new color and only the edited width'
+$previewPage = Request GET "$draftPath/preview" 200 $editor
+CheckResponsiveStyles $previewPage '260px' '#114499' 'Preview uses the saved responsive styles'
+$liveBefore = Request GET $livePath 200
+CheckResponsiveStyles $liveBefore '240px' '#45218C' 'Visitors keep the original styles while the draft changes'
+$null = Request POST "$draftPath/publish" 200 $editor @{ revision = $saved.revision }
+$liveAfter = Request GET $livePath 200
+CheckResponsiveStyles $liveAfter '260px' '#114499' 'Visitors receive the edited styles after republication'
+
+Write-Host "Responsive landing: $base$livePath"
 Write-Host "PASS  $base$public"
