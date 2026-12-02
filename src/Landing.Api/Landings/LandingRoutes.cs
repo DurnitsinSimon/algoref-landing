@@ -14,6 +14,8 @@ internal static class LandingRoutes
         var editor = app.MapGroup("/api/landings").RequireAuthorization("partner").WithTags("Editor");
         editor.MapPost("", Create).Produces<DraftView>(201);
         editor.MapGet("/{id:guid}", GetDraft).Produces<DraftView>();
+        editor.MapGet("/{id:guid}/preview", Preview).Produces<PublishedView>()
+            .ProducesValidationProblem().Produces(401).Produces(403).Produces(404);
         editor.MapPut("/{id:guid}", Save).Produces<DraftView>();
         editor.MapPost("/{id:guid}/publish", Publish);
         app.MapGet("/api/public/landings/{slug}", ReadPublished).WithTags("Site").Produces<PublishedView>();
@@ -43,6 +45,17 @@ internal static class LandingRoutes
     {
         var page = await Owned(id, user, db, ct);
         return page is null ? Results.NotFound() : Results.Ok(View(page));
+    }
+
+    private static async Task<IResult> Preview(Guid id, HttpContext context, LandingDb db, CancellationToken ct,
+        string segment = "guest")
+    {
+        context.Response.Headers.CacheControl = "private, no-store";
+        var page = await Owned(id, context.User, db, ct);
+        if (page is null) return Results.NotFound();
+        if (segment is not ("guest" or "member")) return Invalid("segment", "Use guest or member.");
+
+        return Results.Ok(ViewForAudience(page.Slug, page.Revision, Read(page.Draft), segment));
     }
 
     private static async Task<IResult> Save(Guid id, SaveDraft input, ClaimsPrincipal user, LandingDb db, CancellationToken ct)
@@ -94,11 +107,15 @@ internal static class LandingRoutes
                               where page.Slug == slug && published.Revision == page.PublishedRevision
                               select new { published.Content, published.Revision }).SingleOrDefaultAsync(ct);
         if (snapshot is null) return Results.NotFound();
-        var doc = Read(snapshot.Content);
         var segment = context.User.HasClaim("segment", "member") ? "member" : "guest";
+        return Results.Ok(ViewForAudience(slug, snapshot.Revision, Read(snapshot.Content), segment));
+    }
+
+    private static PublishedView ViewForAudience(string slug, int revision, LandingDocument doc, string segment)
+    {
         var blocks = doc.Blocks.Where(b => DocumentRules.Visible(b, segment))
             .Select(b => new PublicBlock(b.Id, b.Type, b.Props)).ToArray();
-        return Results.Ok(new PublishedView(slug, snapshot.Revision, doc.Name, doc.Type, doc.Theme, blocks, doc.SchemaVersion));
+        return new PublishedView(slug, revision, doc.Name, doc.Type, doc.Theme, blocks, doc.SchemaVersion);
     }
 
     private static string PartnerId(ClaimsPrincipal user) => user.FindFirst("partner_id")!.Value;
