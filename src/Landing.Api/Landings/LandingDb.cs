@@ -33,6 +33,7 @@ internal sealed class LandingPage
     public required string Draft { get; set; }
     public int Revision { get; set; } = 1;
     public int? PublishedRevision { get; set; }
+    public DateTimeOffset? UpdatedAt { get; set; }
 }
 
 internal sealed class Publication
