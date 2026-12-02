@@ -29,6 +29,7 @@ function Check($condition, $description) {
 
 $schema = Request GET '/openapi/v1.json' 200
 Check ($null -ne $schema.paths.'/api/landings') 'OpenAPI contains the editor endpoint'
+Check ($null -ne $schema.paths.'/api/landings/{id}/preview'.get) 'OpenAPI contains the draft preview endpoint'
 $slug = 'smoke-' + [guid]::NewGuid().ToString('N')
 $content = @{
     name = 'First version'; type = 'course'; theme = @{}
@@ -40,12 +41,24 @@ $content = @{
 }
 $draft = Request POST '/api/landings' 201 $editor @{ slug = $slug; content = $content }
 $path = "/api/landings/$($draft.id)"
+$preview = "$path/preview"
 $public = "/api/public/landings/$slug"
 $owned = Request GET $path 200 $editor
 Request GET $path 401
 Request GET $path 404 $other
 Request GET $public 404
 Check ($owned.slug -eq $slug) 'Draft is private and readable by its owner'
+
+$guestPreview = Request GET $preview 200 $editor
+$memberPreview = Request GET "${preview}?segment=member" 200 $editor
+Check ($guestPreview.revision -eq $draft.revision -and $guestPreview.name -eq 'First version' -and
+    ($guestPreview.blocks.id -join ',') -eq 'a') 'Preview defaults to guest before first publication'
+Check (($memberPreview.blocks.id -join ',') -eq 'a,b') 'Member preview keeps block order and hides the hidden block'
+Request GET $preview 401
+Request GET $preview 403 $member
+Request GET $preview 404 $other
+Request GET "${preview}?segment=unknown" 400 $editor
+Check ($null -eq (Request GET $path 200 $editor).publishedRevision) 'Preview leaves the draft unpublished'
 
 $null = Request POST "$path/publish" 200 $editor @{ revision = $draft.revision }
 $guestPage = Request GET $public 200
@@ -54,10 +67,15 @@ Check (($guestPage.blocks.id -join ',') -eq 'a') 'Guest receives the shared bloc
 Check (($memberPage.blocks.id -join ',') -eq 'a,b') 'Member also receives the offer; hidden block stays hidden'
 
 $content.name = 'Second version'
+$content.blocks[0].props.title = 'Updated heading'
 $updated = Request PUT $path 200 $editor @{ revision = $draft.revision; content = $content }
+$updatedPreview = Request GET "${preview}?segment=guest" 200 $editor
+Check ($updatedPreview.revision -eq $updated.revision -and $updatedPreview.name -eq 'Second version' -and
+    $updatedPreview.blocks[0].props.title -eq 'Updated heading') 'Preview shows saved draft edits immediately'
 Request POST "$path/publish" 409 $editor @{ revision = $draft.revision }
-$oldPage = Request GET $public 200
-Check ($oldPage.name -eq 'First version') 'Edits and stale publication do not change the live page'
+$oldPage = Request GET "${public}?segment=member" 200
+Check ($oldPage.revision -eq $draft.revision -and $oldPage.name -eq 'First version' -and
+    $oldPage.blocks[0].props.title -eq 'Welcome' -and ($oldPage.blocks.id -join ',') -eq 'a') 'Live page keeps the published version and ignores the preview segment'
 $null = Request POST "$path/publish" 200 $editor @{ revision = $updated.revision }
 $newPage = Request GET $public 200
 Check ($newPage.name -eq 'Second version' -and $newPage.revision -eq $updated.revision) 'Second publication replaces the active revision'
