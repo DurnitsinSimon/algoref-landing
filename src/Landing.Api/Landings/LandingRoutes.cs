@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -20,21 +21,24 @@ internal static class LandingRoutes
         app.MapGet("/api/public/landings/{slug}", ReadPublished).WithTags("Site").Produces<PublishedView>();
     }
 
+    private const int DefaultPageSize = 20;
     private const int MaxPageSize = 100;
 
+    // offset and limit arrive as text: a typed int parameter would turn "abc" or an overflowing
+    // number into a binding exception, which the exception handler reports as 500 instead of 400.
     private static async Task<IResult> List(ClaimsPrincipal user, LandingDb db, CancellationToken ct,
-        int offset = 0, int limit = 20)
+        string? offset = null, string? limit = null)
     {
         var errors = new Dictionary<string, string[]>();
-        if (offset < 0) errors["offset"] = ["offset must not be negative."];
-        if (limit is < 1 or > MaxPageSize) errors["limit"] = [$"limit must be between 1 and {MaxPageSize}."];
+        var skip = ParseQueryInt(offset, "offset", 0, 0, int.MaxValue, "an integer, 0 or greater", errors);
+        var take = ParseQueryInt(limit, "limit", DefaultPageSize, 1, MaxPageSize, $"an integer from 1 to {MaxPageSize}", errors);
         if (errors.Count > 0) return Results.ValidationProblem(errors);
 
         var owner = PartnerId(user);
         var mine = db.Landings.AsNoTracking().Where(p => p.PartnerId == owner);
         var total = await mine.CountAsync(ct);
         // Slug is unique, so ordering by it is total and pages never overlap.
-        var rows = await mine.OrderBy(p => p.Slug).Skip(offset).Take(limit)
+        var rows = await mine.OrderBy(p => p.Slug).Skip(skip).Take(take)
             .Select(p => new { p.Id, p.Slug, p.Draft, p.Revision, p.PublishedRevision })
             .ToListAsync(ct);
 
@@ -133,6 +137,19 @@ internal static class LandingRoutes
     {
         var owner = PartnerId(user);
         return db.Landings.SingleOrDefaultAsync(p => p.Id == id && p.PartnerId == owner, ct);
+    }
+
+    private static int ParseQueryInt(string? raw, string name, int fallback, int min, int max, string expected,
+        Dictionary<string, string[]> errors)
+    {
+        if (raw is null) return fallback;
+        if (!int.TryParse(raw, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value)
+            || value < min || value > max)
+        {
+            errors[name] = [$"{name} must be {expected}."];
+            return fallback;
+        }
+        return value;
     }
 
     // Reads only name and type, so the list never materialises the block array.

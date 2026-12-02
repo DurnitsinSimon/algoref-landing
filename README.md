@@ -60,7 +60,7 @@ Invoke-RestMethod "$api/public/landings/$slug" -Headers @{ Authorization = 'Bear
 
 | Маршрут | Поведение |
 | --- | --- |
-| GET /api/landings?offset=0&limit=20 | Список лендингов текущего партнёра, отсортированный по slug: `items` (`id`, `slug`, `name`, `type`, `revision`, `publishedRevision`, без блоков) и `total`. `limit` от 1 до 100, `offset` не меньше 0, иначе 400. |
+| GET /api/landings?offset=0&limit=20 | Список лендингов текущего партнёра, отсортированный по slug: `items` (`id`, `slug`, `name`, `type`, `revision`, `publishedRevision`, без блоков) и `total`. `limit` — целое от 1 до 100 (по умолчанию 20), `offset` — целое от 0; нечисловое, слишком большое или выходящее из диапазона значение даёт 400 с указанием поля. |
 | POST /api/landings | Создаёт черновик, возвращает ID и ревизию. Адрес slug уникален. |
 | GET /api/landings/{id} | Возвращает владельцу полный черновик и номер опубликованной ревизии. |
 | PUT /api/landings/{id} | Принимает `{ revision, content }`, заменяет черновик и увеличивает ревизию. |
