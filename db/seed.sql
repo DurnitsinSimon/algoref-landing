@@ -25,7 +25,7 @@ BEGIN
 END;
 $$;
 
-INSERT INTO landings ("Id", "Slug", "PartnerId", "Draft", "Revision", "PublishedRevision")
+INSERT INTO landings ("Id", "Slug", "PartnerId", "Draft", "Revision", "PublishedRevision", "UpdatedAt")
 SELECT id, slug, owner,
     jsonb_build_object(
         'name', title, 'type', 'course', 'schemaVersion', 1,
@@ -38,11 +38,11 @@ SELECT id, slug, owner,
                 'props', jsonb_build_object('title', 'Предложение для участников'))
         )
     ),
-    1, NULL
+    1, NULL, CURRENT_TIMESTAMP
 FROM demo_landings
 ON CONFLICT ("Id") DO UPDATE
 SET "Draft" = EXCLUDED."Draft", "Revision" = landings."Revision" + 1,
-    "PublishedRevision" = NULL;
+    "PublishedRevision" = NULL, "UpdatedAt" = EXCLUDED."UpdatedAt";
 
 INSERT INTO landing_publications ("LandingId", "Revision", "Content", "PublishedAt")
 SELECT l."Id", l."Revision", l."Draft", CURRENT_TIMESTAMP

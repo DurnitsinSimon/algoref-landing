@@ -41,13 +41,13 @@ internal static class LandingRoutes
         var total = await mine.CountAsync(ct);
         // Slug is unique, so ordering by it is total and pages never overlap.
         var rows = await mine.OrderBy(p => p.Slug).Skip(skip).Take(take)
-            .Select(p => new { p.Id, p.Slug, p.Draft, p.Revision, p.PublishedRevision })
+            .Select(p => new { p.Id, p.Slug, p.Draft, p.Revision, p.PublishedRevision, p.UpdatedAt })
             .ToListAsync(ct);
 
         var items = rows.Select(r =>
         {
-            var (name, type) = Summary(r.Draft);
-            return new LandingCard(r.Id, r.Slug, name, type, r.Revision, r.PublishedRevision);
+            var (name, type, blockCount) = Summary(r.Draft);
+            return new LandingCard(r.Id, r.Slug, name, type, r.Revision, r.PublishedRevision, blockCount, r.UpdatedAt);
         }).ToArray();
         return Results.Ok(new LandingList(items, total));
     }
@@ -60,7 +60,8 @@ internal static class LandingRoutes
         var page = new LandingPage
         {
             Id = Guid.NewGuid(), PartnerId = PartnerId(user), Slug = input.Slug,
-            Draft = JsonSerializer.Serialize(input.Content, Json)
+            Draft = JsonSerializer.Serialize(input.Content, Json),
+            UpdatedAt = DateTimeOffset.UtcNow
         };
         db.Add(page);
         try { await db.SaveChangesAsync(ct); }
@@ -98,6 +99,7 @@ internal static class LandingRoutes
 
         page.Draft = JsonSerializer.Serialize(input.Content, Json);
         page.Revision++;
+        page.UpdatedAt = DateTimeOffset.UtcNow;
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { return Conflict(); }
         return Results.Ok(View(page));
@@ -169,12 +171,12 @@ internal static class LandingRoutes
         return value;
     }
 
-    // Reads only name and type, so the list never materialises the block array.
-    private static (string Name, string Type) Summary(string draft)
+    private static (string Name, string Type, int BlockCount) Summary(string draft)
     {
         using var doc = JsonDocument.Parse(draft);
         var root = doc.RootElement;
-        return (root.GetProperty("name").GetString() ?? "", root.GetProperty("type").GetString() ?? "");
+        return (root.GetProperty("name").GetString() ?? "", root.GetProperty("type").GetString() ?? "",
+            root.GetProperty("blocks").GetArrayLength());
     }
 
     private static LandingDocument Read(string json) => JsonSerializer.Deserialize<LandingDocument>(json, Json)!;

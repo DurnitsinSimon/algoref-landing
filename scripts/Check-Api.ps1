@@ -93,6 +93,8 @@ Request GET $path 401
 Request GET $path 404 $other
 Request GET $public 404
 Check ($owned.slug -eq $slug) 'Draft is private and readable by its owner'
+$createdCard = (AllLandings $editor).items | Where-Object id -eq $draft.id
+Check ($null -ne $createdCard.updatedAt -and $createdCard.blockCount -eq 3) 'New card has a saved time and counts hidden blocks'
 
 $guestPreview = Request GET $preview 200 $editor
 $memberPreview = Request GET "${preview}?segment=member" 200 $editor
@@ -113,7 +115,11 @@ Check (($memberPage.blocks.id -join ',') -eq 'a,b') 'Member also receives the of
 
 $content.name = 'Second version'
 $content.blocks[0].props.title = 'Updated heading'
+$content.blocks = @($content.blocks[0], $content.blocks[1])
 $updated = Request PUT $path 200 $editor @{ revision = $draft.revision; content = $content }
+$savedCard = (AllLandings $editor).items | Where-Object id -eq $draft.id
+Check ($savedCard.blockCount -eq 2 -and [DateTimeOffset]$savedCard.updatedAt -gt [DateTimeOffset]$createdCard.updatedAt) 'Saving updates card count and saved time'
+Request PUT $path 409 $editor @{ revision = $draft.revision; content = $content }
 $updatedPreview = Request GET "${preview}?segment=guest" 200 $editor
 Check ($updatedPreview.revision -eq $updated.revision -and $updatedPreview.name -eq 'Second version' -and
     $updatedPreview.blocks[0].props.title -eq 'Updated heading') 'Preview shows saved draft edits immediately'
@@ -138,6 +144,7 @@ Check (-not ($all.items.id -contains $draftB.id)) 'List contains none of another
 $card = $all.items | Where-Object id -eq $draft.id
 Check ($card.slug -eq $slug -and $card.name -eq 'Second version' -and $card.type -eq 'course' -and
     $card.revision -eq $updated.revision -and $card.publishedRevision -eq $updated.revision) 'Card carries slug, draft name and type, both revisions'
+Check ($card.blockCount -eq $savedCard.blockCount -and $card.updatedAt -eq $savedCard.updatedAt) 'Stale save and publication preserve draft metadata'
 Check ($null -eq $all.items[0].PSObject.Properties['blocks'] -and $null -eq $all.items[0].PSObject.Properties['content']) 'Card has no blocks'
 $first = Request GET '/api/landings?offset=0&limit=1' 200 $editor
 $second = Request GET '/api/landings?offset=1&limit=1' 200 $editor
