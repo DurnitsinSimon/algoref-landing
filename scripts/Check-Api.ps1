@@ -30,6 +30,21 @@ function Check($condition, $description) {
 $schema = Request GET '/openapi/v1.json' 200
 Check ($null -ne $schema.paths.'/api/landings') 'OpenAPI contains the editor endpoint'
 Check ($null -ne $schema.paths.'/api/landings/{id}/preview'.get) 'OpenAPI contains the draft preview endpoint'
+Check ($null -ne $schema.paths.'/api/catalog/courses'.get.responses.'200'.content.'application/json'.schema) 'OpenAPI describes the course search response'
+$courses = '/api/catalog/courses'
+$match = Request GET "${courses}?q=%20PYTHON%20" 200 $editor
+Check ($match.items.Count -eq 1 -and $match.items[0].externalId -eq 'demo-a-python') 'Course search matches a partial title regardless of case'
+$limited = Request GET "${courses}?limit=1" 200 $editor
+Check ($limited.items.Count -eq 1) 'Empty course search honors the limit'
+$otherCourses = Request GET $courses 200 $other
+$exactTitle = [uri]::EscapeDataString([string]$match.items[0].title)
+$otherMatch = Request GET "${courses}?q=$exactTitle" 200 $other
+Check ($otherCourses.items.Count -gt 0 -and $otherMatch.items.Count -eq 0) 'Partner cannot search courses belonging to another partner'
+Request GET $courses 401
+Request GET $courses 403 $member
+Request GET "${courses}?limit=abc" 400 $editor
+Request GET "${courses}?limit=101" 400 $editor
+
 $slug = 'smoke-' + [guid]::NewGuid().ToString('N')
 $content = @{
     name = 'First version'; type = 'course'; theme = @{}
