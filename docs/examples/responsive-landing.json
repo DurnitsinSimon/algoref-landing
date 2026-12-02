@@ -1,0 +1,75 @@
+{
+  "slug": "programming-start",
+  "content": {
+    "schemaVersion": 1,
+    "name": "Старт в программировании",
+    "type": "school",
+    "theme": {
+      "breakpointsPx": { "md": 768, "lg": 1200 },
+      "accent": "#6039B8",
+      "background": "#FFFFFF",
+      "textColor": "#201A2B",
+      "containerMaxWidth": "72rem"
+    },
+    "blocks": [
+      {
+        "id": "intro",
+        "type": "hero",
+        "props": {
+          "eyebrow": "Онлайн-школа программирования",
+          "title": "Напиши свою первую программу",
+          "description": "Выбери язык, реши первые задачи и переходи к алгоритмам в своём темпе.",
+          "titleStyle": {
+            "base": { "color": "#45218C", "fontSize": "2rem" },
+            "md": { "fontSize": "3rem" },
+            "lg": { "fontSize": "4rem" }
+          },
+          "primaryButton": {
+            "label": "Выбрать курс",
+            "href": "#courses",
+            "style": {
+              "base": { "width": "100%", "maxWidth": "100%", "minHeight": "48px" },
+              "md": { "width": "240px" },
+              "lg": { "width": "280px" }
+            }
+          }
+        }
+      },
+      {
+        "id": "program",
+        "type": "heading",
+        "props": {
+          "title": "С чего начать",
+          "description": "Если раньше не писал код, начни с Python или C#. Если уже знаешь основы языка, выбирай алгоритмы."
+        }
+      },
+      {
+        "id": "courses",
+        "type": "coursegrid",
+        "props": {
+          "title": "Курсы школы",
+          "items": [
+            { "externalId": "demo-a-python", "title": "Основы Python" },
+            { "externalId": "demo-a-csharp", "title": "Введение в C#" },
+            { "externalId": "demo-a-algorithms", "title": "Алгоритмы и структуры данных" }
+          ],
+          "layout": {
+            "base": { "columns": 1, "gap": "1rem" },
+            "md": { "columns": 2 },
+            "lg": { "columns": 3, "gap": "1.5rem" }
+          }
+        }
+      },
+      {
+        "id": "member-offer",
+        "type": "promo",
+        "segments": ["member"],
+        "props": {
+          "title": "Уже учишься в школе?",
+          "description": "После вводного курса попробуй алгоритмы. Начни с поиска и сортировки, затем переходи к структурам данных.",
+          "button": { "label": "Посмотреть программу", "href": "#courses" }
+        }
+      }
+    ]
+  }
+}
