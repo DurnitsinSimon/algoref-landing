@@ -23,6 +23,7 @@ internal sealed class LocalPartnerHandler(IOptionsMonitor<AuthenticationSchemeOp
         {
             "Bearer local-a" => new("partner_id", "partner-a"),
             "Bearer local-b" => new("partner_id", "partner-b"),
+            "Bearer local-new" => new("partner_id", "partner-new"),
             "Bearer local-member" => new("segment", "member"),
             _ => null
         };

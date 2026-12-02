@@ -12,11 +12,38 @@ internal static class LandingRoutes
     public static void MapLandingRoutes(this WebApplication app)
     {
         var editor = app.MapGroup("/api/landings").RequireAuthorization("partner").WithTags("Editor");
+        editor.MapGet("", List).Produces<LandingList>();
         editor.MapPost("", Create).Produces<DraftView>(201);
         editor.MapGet("/{id:guid}", GetDraft).Produces<DraftView>();
         editor.MapPut("/{id:guid}", Save).Produces<DraftView>();
         editor.MapPost("/{id:guid}/publish", Publish);
         app.MapGet("/api/public/landings/{slug}", ReadPublished).WithTags("Site").Produces<PublishedView>();
+    }
+
+    private const int MaxPageSize = 100;
+
+    private static async Task<IResult> List(ClaimsPrincipal user, LandingDb db, CancellationToken ct,
+        int offset = 0, int limit = 20)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (offset < 0) errors["offset"] = ["offset must not be negative."];
+        if (limit is < 1 or > MaxPageSize) errors["limit"] = [$"limit must be between 1 and {MaxPageSize}."];
+        if (errors.Count > 0) return Results.ValidationProblem(errors);
+
+        var owner = PartnerId(user);
+        var mine = db.Landings.AsNoTracking().Where(p => p.PartnerId == owner);
+        var total = await mine.CountAsync(ct);
+        // Slug is unique, so ordering by it is total and pages never overlap.
+        var rows = await mine.OrderBy(p => p.Slug).Skip(offset).Take(limit)
+            .Select(p => new { p.Id, p.Slug, p.Draft, p.Revision, p.PublishedRevision })
+            .ToListAsync(ct);
+
+        var items = rows.Select(r =>
+        {
+            var (name, type) = Summary(r.Draft);
+            return new LandingCard(r.Id, r.Slug, name, type, r.Revision, r.PublishedRevision);
+        }).ToArray();
+        return Results.Ok(new LandingList(items, total));
     }
 
     private static async Task<IResult> Create(CreateLanding input, ClaimsPrincipal user, LandingDb db, CancellationToken ct)
@@ -106,6 +133,14 @@ internal static class LandingRoutes
     {
         var owner = PartnerId(user);
         return db.Landings.SingleOrDefaultAsync(p => p.Id == id && p.PartnerId == owner, ct);
+    }
+
+    // Reads only name and type, so the list never materialises the block array.
+    private static (string Name, string Type) Summary(string draft)
+    {
+        using var doc = JsonDocument.Parse(draft);
+        var root = doc.RootElement;
+        return (root.GetProperty("name").GetString() ?? "", root.GetProperty("type").GetString() ?? "");
     }
 
     private static LandingDocument Read(string json) => JsonSerializer.Deserialize<LandingDocument>(json, Json)!;
