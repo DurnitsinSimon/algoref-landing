@@ -1,3 +1,4 @@
+using Landing.Api.Catalog;
 using Landing.Api.Development;
 using Landing.Api.Landings;
 using Microsoft.AspNetCore.Authentication;
@@ -19,6 +20,7 @@ builder.Services.AddAuthentication("LocalPartner")
     .AddScheme<AuthenticationSchemeOptions, LocalPartnerHandler>("LocalPartner", _ => { });
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy("partner", policy => policy.RequireAuthenticatedUser().RequireClaim("partner_id"));
+builder.Services.AddSingleton<ICourseCatalog, DemoCourseCatalog>();
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 2 * 1024 * 1024);
@@ -31,10 +33,16 @@ if (migrate)
     await db.Database.MigrateAsync();
     return;
 }
-app.UseExceptionHandler();
+app.UseExceptionHandler(new ExceptionHandlerOptions
+{
+    StatusCodeSelector = exception => exception is BadHttpRequestException badRequest
+        ? badRequest.StatusCode
+        : StatusCodes.Status500InternalServerError
+});
 app.UseStatusCodePages();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapOpenApi();
 app.MapLandingRoutes();
+app.MapCatalogRoutes();
 await app.RunAsync();

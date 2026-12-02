@@ -10,6 +10,8 @@ public sealed record PublishDraft(int Revision);
 public sealed record LandingDocument(string Name, string Type, JsonElement Theme, Block[] Blocks, int SchemaVersion = 1);
 public sealed record Block(string Id, string Type, JsonElement Props, bool Hidden = false, string[]? Segments = null);
 public sealed record DraftView(Guid Id, string Slug, int Revision, int? PublishedRevision, LandingDocument Content);
+public sealed record LandingCard(Guid Id, string Slug, string Name, string Type, int Revision, int? PublishedRevision);
+public sealed record LandingList(LandingCard[] Items, int Total);
 public sealed record PublishedView(string Slug, int Revision, string Name, string Type, JsonElement Theme,
     PublicBlock[] Blocks, int SchemaVersion);
 public sealed record PublicBlock(string Id, string Type, JsonElement Props);
