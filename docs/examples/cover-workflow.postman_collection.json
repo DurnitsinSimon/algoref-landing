@@ -1,0 +1,543 @@
+{
+  "info": {
+    "name": "Algoref Landing · Обложка из HTML",
+    "description": "Отправляйте запросы 29–36 по порядку. Запрос 29 создаёт отдельную страницу. Сценарий рассчитан на HTML-прототип с обложкой hero и локальный API.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:5180"
+    },
+    {
+      "key": "coverEditorJson",
+      "value": ""
+    },
+    {
+      "key": "coverId",
+      "value": ""
+    },
+    {
+      "key": "coverSlug",
+      "value": ""
+    },
+    {
+      "key": "coverRevision",
+      "value": ""
+    },
+    {
+      "key": "coverHeroId",
+      "value": ""
+    },
+    {
+      "key": "coverContent",
+      "value": ""
+    },
+    {
+      "key": "coverBaseline",
+      "value": ""
+    },
+    {
+      "key": "coverExpected",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "29 · Обложка · Создать из JSON редактора",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "for (const key of [\"coverId\", \"coverSlug\", \"coverRevision\", \"coverHeroId\", \"coverContent\", \"coverBaseline\", \"coverExpected\"]) vars.set(key, \"\");",
+              "",
+              "const sample = {",
+              "  \"app\": \"lp-editor\",",
+              "  \"version\": 2,",
+              "  \"name\": \"Дизайн интерфейсов\",",
+              "  \"type\": \"course\",",
+              "  \"theme\": {",
+              "    \"accent\": \"#7C3AED\",",
+              "    \"bg\": \"#ffffff\",",
+              "    \"ink\": \"#17171c\",",
+              "    \"font\": \"'Onest',system-ui,sans-serif\",",
+              "    \"headFont\": \"'Golos Text',sans-serif\",",
+              "    \"radius\": 14",
+              "  },",
+              "  \"blocks\": [",
+              "    {",
+              "      \"type\": \"hero\",",
+              "      \"props\": {",
+              "        \"eyebrow\": \"Онлайн-курс · 4 месяца · с трудоустройством\",",
+              "        \"title\": \"Дизайн интерфейсов\\nс нуля до уровня middle\",",
+              "        \"subtitle\": \"Научитесь проектировать продукты, которыми пользуются миллионы. 80% практики, личный наставник и реальный кейс в портфолио.\",",
+              "        \"primary\": \"Записаться на курс\",",
+              "        \"secondary\": \"Скачать программу\",",
+              "        \"meta\": [",
+              "          \"Старт 1 июля\",",
+              "          \"Рассрочка 0%\",",
+              "          \"Помощь с работой\"",
+              "        ],",
+              "        \"align\": \"left\",",
+              "        \"theme\": \"dark\",",
+              "        \"media\": true",
+              "      }",
+              "    },",
+              "    {",
+              "      \"type\": \"heading\",",
+              "      \"props\": {",
+              "        \"eyebrow\": \"О курсе\",",
+              "        \"title\": \"Профессия, а не набор уроков\",",
+              "        \"text\": \"За 4 месяца вы пройдёте путь от первых макетов до защиты дипломного проекта перед командой действующих дизайнеров. Каждую неделю — живая обратная связь.\",",
+              "        \"align\": \"center\"",
+              "      }",
+              "    }",
+              "  ]",
+              "};",
+              "try {",
+              "    const input = vars.get(\"coverEditorJson\");",
+              "    const exported = input && input.trim() ? JSON.parse(input) : sample;",
+              "    if (exported?.app !== \"lp-editor\" || exported.version !== 2 || !Array.isArray(exported.blocks)) {",
+              "        throw new Error(\"Expected an lp-editor v2 export with a blocks array.\");",
+              "    }",
+              "    const blocks = exported.blocks.map(block => ({",
+              "        ...block,",
+              "        id: block.id ?? pm.variables.replaceIn(\"{{$guid}}\")",
+              "    }));",
+              "    if (!blocks.some(block => block.type === \"hero\")) {",
+              "        throw new Error(\"Add at least one hero block to run this demo.\");",
+              "    }",
+              "    const { name, type, theme } = exported;",
+              "    const slug = \"cover-demo-\" + pm.variables.replaceIn(\"{{$guid}}\");",
+              "    pm.variables.set(\"coverRequestBody\", JSON.stringify({",
+              "        slug,",
+              "        content: { schemaVersion: 1, name, type, theme, blocks }",
+              "    }));",
+              "} catch (error) {",
+              "    console.error(\"Cover import: \" + error.message);",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) {",
+              "    const vars = pm.collectionVariables;",
+              "    const draft = pm.response.json();",
+              "    vars.set(\"coverRevision\", draft.revision);",
+              "    vars.set(\"coverContent\", JSON.stringify(draft.content));",
+              "    vars.set(\"coverId\", draft.id);",
+              "    vars.set(\"coverSlug\", draft.slug);",
+              "    vars.set(\"coverHeroId\", draft.content.blocks.find(block => block.type === \"hero\").id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer local-a"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings",
+        "body": {
+          "mode": "raw",
+          "raw": "{{coverRequestBody}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "Преобразует экспорт HTML-прототипа в тело POST. По умолчанию использует встроенный пример. Для своего экспорта задайте coverEditorJson в переменных коллекции."
+      }
+    },
+    {
+      "name": "30 · Обложка · Опубликовать исходную обложку",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "if (!vars.get(\"coverId\")) {",
+              "    console.error(\"Run request 29 first.\");",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "    const vars = pm.collectionVariables;",
+              "    const document = JSON.parse(vars.get(\"coverContent\"));",
+              "    const hero = document.blocks.find(block => block.id === vars.get(\"coverHeroId\"));",
+              "    vars.set(\"coverBaseline\", JSON.stringify({",
+              "        revision: pm.response.json().publishedRevision,",
+              "        props: hero.props",
+              "    }));",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer local-a"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings/{{coverId}}/publish",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"revision\": {{coverRevision}}\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "31 · Обложка · Изменить и сохранить обложку",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "if (!vars.get(\"coverId\")) {",
+              "    console.error(\"Run request 29 first.\");",
+              "    pm.execution.skipRequest();",
+              "}",
+              "if (!vars.get(\"coverBaseline\")) {",
+              "    console.error(\"Publish the original draft with request 30 first.\");",
+              "    pm.execution.skipRequest();",
+              "}",
+              "const document = JSON.parse(vars.get(\"coverContent\"));",
+              "const hero = document.blocks.find(block => block.id === vars.get(\"coverHeroId\"));",
+              "hero.props.theme = \"light\";",
+              "hero.props.title = \"Дизайн интерфейсов — обновлённая обложка\";",
+              "hero.props._tx ??= {};",
+              "hero.props._tx[\"1\"] = { ...hero.props._tx[\"1\"], col: \"#7C3AED\" };",
+              "hero.props._tx[\"3\"] = { ...hero.props._tx[\"3\"], fs: 18, dx: 24, dy: 12 };",
+              "pm.variables.set(\"coverChangedProps\", JSON.stringify(hero.props));",
+              "pm.variables.set(\"coverRequestBody\", JSON.stringify({",
+              "    revision: Number(vars.get(\"coverRevision\")),",
+              "    content: document",
+              "}));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "    const vars = pm.collectionVariables;",
+              "    const draft = pm.response.json();",
+              "    vars.set(\"coverRevision\", draft.revision);",
+              "    vars.set(\"coverContent\", JSON.stringify(draft.content));",
+              "    vars.set(\"coverExpected\", pm.variables.get(\"coverChangedProps\"));",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer local-a"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings/{{coverId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{{coverRequestBody}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "Меняет заголовок, фон обложки, цвет заголовка, размер надписи на основной кнопке и её смещение. Значения можно менять в Scripts → Pre-request."
+      }
+    },
+    {
+      "name": "32 · Обложка · Заново открыть черновик",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "if (!vars.get(\"coverId\")) {",
+              "    console.error(\"Run request 29 first.\");",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "    const vars = pm.collectionVariables;",
+              "    const document = pm.response.json().content;",
+              "    const hero = document.blocks.find(block => block.id === vars.get(\"coverHeroId\"));",
+              "    const expected = JSON.parse(vars.get(\"coverExpected\"));",
+              "    pm.test(\"Cover text, variant and styles match the saved edit\", () => {",
+              "        pm.expect(hero.props).to.deep.equal(expected);",
+              "    });",
+              "    pm.test(\"Response uses the saved revision\", () => {",
+              "        pm.expect(pm.response.json().revision).to.equal(Number(vars.get(\"coverRevision\")));",
+              "    });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer local-a"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings/{{coverId}}"
+      }
+    },
+    {
+      "name": "33 · Обложка · Посмотреть предпросмотр",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "if (!vars.get(\"coverId\")) {",
+              "    console.error(\"Run request 29 first.\");",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "    const vars = pm.collectionVariables;",
+              "    const document = pm.response.json();",
+              "    const hero = document.blocks.find(block => block.id === vars.get(\"coverHeroId\"));",
+              "    const expected = JSON.parse(vars.get(\"coverExpected\"));",
+              "    pm.test(\"Cover text, variant and styles match the saved edit\", () => {",
+              "        pm.expect(hero.props).to.deep.equal(expected);",
+              "    });",
+              "    pm.test(\"Response uses the saved revision\", () => {",
+              "        pm.expect(pm.response.json().revision).to.equal(Number(vars.get(\"coverRevision\")));",
+              "    });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer local-a"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings/{{coverId}}/preview"
+      }
+    },
+    {
+      "name": "34 · Обложка · Проверить старую публичную версию",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "if (!vars.get(\"coverId\")) {",
+              "    console.error(\"Run request 29 first.\");",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "    const vars = pm.collectionVariables;",
+              "    const document = pm.response.json();",
+              "    const hero = document.blocks.find(block => block.id === vars.get(\"coverHeroId\"));",
+              "    const baseline = JSON.parse(vars.get(\"coverBaseline\"));",
+              "    pm.test(\"Visitors still get the original cover and revision\", () => {",
+              "        pm.expect(document.revision).to.equal(baseline.revision);",
+              "        pm.expect(hero.props).to.deep.equal(baseline.props);",
+              "    });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/public/landings/{{coverSlug}}"
+      }
+    },
+    {
+      "name": "35 · Обложка · Опубликовать правки",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "if (!vars.get(\"coverId\")) {",
+              "    console.error(\"Run request 29 first.\");",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "    pm.test(\"Saved revision has been published\", () => {",
+              "        pm.expect(pm.response.json().publishedRevision).to.equal(Number(pm.collectionVariables.get(\"coverRevision\")));",
+              "    });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer local-a"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings/{{coverId}}/publish",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"revision\": {{coverRevision}}\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "36 · Обложка · Проверить новые стили у посетителя",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "if (!vars.get(\"coverId\")) {",
+              "    console.error(\"Run request 29 first.\");",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "    const vars = pm.collectionVariables;",
+              "    const document = pm.response.json();",
+              "    const hero = document.blocks.find(block => block.id === vars.get(\"coverHeroId\"));",
+              "    const expected = JSON.parse(vars.get(\"coverExpected\"));",
+              "    pm.test(\"Cover text, variant and styles match the saved edit\", () => {",
+              "        pm.expect(hero.props).to.deep.equal(expected);",
+              "    });",
+              "    pm.test(\"Response uses the saved revision\", () => {",
+              "        pm.expect(pm.response.json().revision).to.equal(Number(vars.get(\"coverRevision\")));",
+              "    });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/public/landings/{{coverSlug}}"
+      }
+    }
+  ]
+}
