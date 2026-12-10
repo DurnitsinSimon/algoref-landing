@@ -191,5 +191,68 @@ $null = Request POST "$draftPath/publish" 200 $editor @{ revision = $saved.revis
 $liveAfter = Request GET $livePath 200
 CheckResponsiveStyles $liveAfter '260px' '#114499' 'Visitors receive the edited styles after republication'
 
+$exportPath = Join-Path $PSScriptRoot '../docs/examples/standalone-cover-export.json'
+$export = Get-Content -LiteralPath $exportPath -Raw -Encoding UTF8 | ConvertFrom-Json
+# The two blocks come from the standalone editor's newBlock and exportCode functions.
+# The export omits IDs. Assign them once when converting it into an API document.
+$coverDoc = @{
+    schemaVersion = 1; name = $export.name; type = $export.type; theme = $export.theme
+    blocks = @(
+        @{ id = 'cover'; type = $export.blocks[0].type; props = $export.blocks[0].props }
+        @{ id = 'heading'; type = $export.blocks[1].type; props = $export.blocks[1].props }
+    )
+}
+$coverSlug = 'cover-' + [guid]::NewGuid().ToString('N')
+$coverDraft = Request POST '/api/landings' 201 $editor @{ slug = $coverSlug; content = $coverDoc }
+$coverPath = "/api/landings/$($coverDraft.id)"
+$coverPublic = "/api/public/landings/$coverSlug"
+$null = Request POST "$coverPath/publish" 200 $editor @{ revision = $coverDraft.revision }
+
+$coverBlock = $coverDoc.blocks[0]
+$coverBlock.props.theme = 'light'
+$coverBlock.props.title = $coverBlock.props.title.Replace("`n", ' ')
+# In this prototype the text elements are keyed by their position: heading 1, primary button 3.
+$coverBlock.props | Add-Member -NotePropertyName '_tx' -NotePropertyValue @{
+    '1' = @{ col = 'var(--lp-accent)' }
+    '3' = @{ fs = 18; dx = 24; dy = 12 }
+}
+$copyProps = $coverBlock.props | ConvertTo-Json -Depth 12 | ConvertFrom-Json
+$coverDoc.blocks = @(
+    $coverDoc.blocks[1]
+    @{ id = 'cover-copy'; type = 'hero'; props = $copyProps; hidden = $true }
+    $coverBlock
+)
+$coverSaved = Request PUT $coverPath 200 $editor @{ revision = $coverDraft.revision; content = $coverDoc }
+$coverReopened = Request GET $coverPath 200 $editor
+$coverPreview = Request GET "$coverPath/preview" 200 $editor
+$coverBefore = Request GET $coverPublic 200
+$null = Request POST "$coverPath/publish" 200 $editor @{ revision = $coverSaved.revision }
+$coverAfter = Request GET $coverPublic 200
+
+Check ($coverSaved.revision -eq ($coverDraft.revision + 1) -and $coverReopened.revision -eq $coverSaved.revision -and
+    ($coverReopened.content.blocks.id -join ',') -eq 'heading,cover-copy,cover' -and
+    $coverReopened.content.blocks[1].hidden -and $coverReopened.content.blocks[1].props._tx.'1'.col -eq 'var(--lp-accent)') 'Reopened prototype document keeps the new order and hidden copy'
+Check ($coverBefore.revision -eq $coverDraft.revision -and ($coverBefore.blocks.id -join ',') -eq 'cover,heading' -and
+    $coverBefore.blocks[0].props.theme -eq 'dark' -and $null -eq $coverBefore.blocks[0].props._tx) 'Original publication keeps the dark cover until republished'
+Check (($coverPreview.blocks.id -join ',') -eq 'heading,cover' -and ($coverAfter.blocks.id -join ',') -eq 'heading,cover' -and
+    $coverPreview.revision -eq $coverSaved.revision -and $coverAfter.revision -eq $coverSaved.revision) 'Preview and new publication keep order and omit the hidden copy'
+$coverViews = [ordered]@{
+    'Reopened draft' = $coverReopened.content
+    'Preview' = $coverPreview
+    'New publication' = $coverAfter
+}
+foreach ($view in $coverViews.GetEnumerator()) {
+    $props = ($view.Value.blocks | Where-Object id -eq 'cover').props
+    Check ($props.theme -eq 'light' -and $props.align -eq 'left' -and $props.media -and
+        $props.title -eq $coverBlock.props.title -and $props._tx.'1'.col -eq 'var(--lp-accent)' -and
+        $props._tx.'3'.fs -eq 18 -and $props._tx.'3'.dx -eq 24 -and $props._tx.'3'.dy -eq 12) "$($view.Key) keeps the cover variant, title, color, and button typography and offsets"
+}
+
+$coverDoc.blocks = @($coverDoc.blocks[0], $coverBlock)
+$null = Request PUT $coverPath 200 $editor @{ revision = $coverSaved.revision; content = $coverDoc }
+$coverWithoutCopy = Request GET $coverPath 200 $editor
+Check (($coverWithoutCopy.content.blocks.id -join ',') -eq 'heading,cover') 'Removing the copy from the document removes it from the stored draft'
+
 Write-Host "Responsive landing: $base$livePath"
+Write-Host "Prototype cover: $base$coverPublic"
 Write-Host "PASS  $base$public"
