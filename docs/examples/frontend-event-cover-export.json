@@ -1,0 +1,38 @@
+{
+  "app": "lp-editor",
+  "version": 2,
+  "name": "IT-фестиваль для детей",
+  "type": "event",
+  "blocks": [
+    {
+      "id": "15661017-cf6a-418b-b55e-14874b7106ad",
+      "type": "cover",
+      "layout": "split",
+      "theme": "dark",
+      "spacing": "normal",
+      "showImage": true,
+      "content": {
+        "eyebrow": "<p>Очно и онлайн · первый урок бесплатно</p>",
+        "title": "<p>IT-фестиваль<br>для детей и родителей</p>",
+        "subtitle": "<p>Мастер-классы по программированию, дизайну и робототехнике. Попробуйте IT-направления за один день.</p>",
+        "primaryButton": "<p>Узнать подробнее</p>",
+        "secondaryButton": "<p>Программа дня</p>",
+        "badges": "<p>Вход свободный</p><p>Для детей 7–17 лет</p><p>Призы участникам</p>"
+      },
+      "offsets": {},
+      "sizes": {},
+      "image": {
+        "width": 400,
+        "height": 500
+      },
+      "hidden": false
+    }
+  ],
+  "siteStyle": {
+    "accentColor": "#7C3AED",
+    "backgroundColor": "#FFFFFF",
+    "headingFont": "Onest",
+    "bodyFont": "Golos Text",
+    "borderRadius": 4
+  }
+}

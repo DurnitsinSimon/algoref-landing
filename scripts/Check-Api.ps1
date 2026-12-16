@@ -1,4 +1,4 @@
-param([ValidateRange(1,65535)][int]$Port = 5180)
+param([ValidateRange(1,65535)][int]$Port = 5180, [switch]$CheckSeed)
 $ErrorActionPreference = 'Stop'
 $base = "http://127.0.0.1:$Port"
 $editor = @{ Authorization = 'Bearer local-a' }
@@ -54,6 +54,30 @@ function BadQuery($path, $field) {
         if ($null -eq $errors -or $null -eq $errors.PSObject.Properties[$field]) { throw "GET ${path}: 400 does not name '$field'." }
     }
     Write-Host "OK  400 names '$field' for $path"
+}
+
+if ($CheckSeed) {
+    $seed = '/api/landings/f5e40c57-d0ad-495a-b534-4aa374ec59a'
+    $course = Request GET '/api/public/landings/seed-course' 200
+    $offer = Request GET '/api/public/landings/seed-course' 200 $member
+    Check ($course.app -eq 'lp-editor' -and $course.version -eq 2 -and
+        ($course.blocks.id -join ',') -eq 'intro' -and ($offer.blocks.id -join ',') -eq 'intro,offer' -and
+        $course.blocks[0].sizes.primaryButton.base.width -eq '100%') 'Seed course has a responsive cover and member offer'
+    $draftOnly = Request GET "${seed}2" 200 $editor
+    Request GET '/api/public/landings/seed-draft' 404
+    Check ($null -eq $draftOnly.publishedRevision -and $draftOnly.content.blocks[2].hidden) 'Seed draft includes hidden content and has no publication'
+    Request GET "${seed}3" 404 $editor
+    $partnerB = Request GET "${seed}3" 200 $other
+    $publicB = Request GET '/api/public/landings/seed-partner-b' 200
+    Check ($partnerB.content.name -eq $publicB.name) 'Partner B owns a separate publication'
+    $eventDraft = Request GET "${seed}4" 200 $editor
+    $eventLive = Request GET '/api/public/landings/seed-event' 200
+    $sample = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../docs/examples/frontend-event-cover-export.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    Check ($eventDraft.revision -eq ($eventLive.revision + 1) -and $eventDraft.publishedRevision -eq $eventLive.revision -and
+        $eventLive.blocks[0].content.title -eq $sample.blocks[0].content.title -and
+        $eventDraft.content.blocks[0].content.title -ne $eventLive.blocks[0].content.title -and
+        $eventLive.siteStyle.accentColor -eq $sample.siteStyle.accentColor -and
+        $eventDraft.content.siteStyle.accentColor -eq '#2563EB') 'Seed festival keeps the frontend export live while edits stay private'
 }
 
 $schema = Request GET '/openapi/v1.json' 200
@@ -252,6 +276,94 @@ $coverDoc.blocks = @($coverDoc.blocks[0], $coverBlock)
 $null = Request PUT $coverPath 200 $editor @{ revision = $coverSaved.revision; content = $coverDoc }
 $coverWithoutCopy = Request GET $coverPath 200 $editor
 Check (($coverWithoutCopy.content.blocks.id -join ',') -eq 'heading,cover') 'Removing the copy from the document removes it from the stored draft'
+
+# Direct lp-editor v2 round trip. No field mapping or generated block IDs.
+$native = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../docs/examples/frontend-event-cover-export.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$nativeSlug = "editor-$([guid]::NewGuid().ToString('N'))"
+$created = Request POST '/api/landings' 201 $editor @{ slug = $nativeSlug; content = $native }
+$path = "/api/landings/$($created.id)"
+$live = "/api/public/landings/$nativeSlug"
+$null = Request POST "$path/publish" 200 $editor @{ revision = $created.revision }
+$block = $native.blocks[0]
+$block.sizes = @{ primaryButton = @{ base = @{ width = '100%' }; md = @{ width = '240px' }; lg = @{ width = '280px' } } }
+$block.offsets = @{ title = @{ base = @{ x = 0; y = -8 } } }
+$block | Add-Member -NotePropertyName extraStyle -NotePropertyValue @{ animation = 'fade' }
+$native.blocks += @(
+    @{ id = 'private'; type = 'promo'; segments = @('member'); content = @{ title = 'Member' } }
+    @{ id = 'excluded'; type = 'promo'; hidden = $true }
+)
+$update = @{ revision = $created.revision; content = $native }
+$null = Request PUT $path 404 $other $update
+$saved = Request PUT $path 200 $editor $update
+$null = Request PUT $path 409 $editor $update
+$update.revision = $saved.revision
+$native.version = 3
+$null = Request PUT $path 400 $editor $update
+$native.version = 2
+$native.blocks[1].id = $block.id
+$null = Request PUT $path 400 $editor $update
+$again = Request GET $path 200 $editor
+$b = $again.content.blocks[0]
+Check ($again.revision -eq $saved.revision -and $again.content.blocks[1].id -eq 'private' -and
+    $again.content.app -eq 'lp-editor' -and $again.content.version -eq 2 -and $again.content.siteStyle.accentColor -eq '#7C3AED' -and
+    $b.id -eq $block.id -and $b.type -eq 'cover' -and $b.content.title -eq $block.content.title -and
+    $b.extraStyle.animation -eq 'fade' -and $b.offsets.title.base.y -eq -8 -and $b.sizes.primaryButton.base.width -eq '100%') 'Native draft preserves HTML, mobile settings and extra fields after rejected writes'
+$guestView = Request GET "$path/preview" 200 $editor
+$previous = Request GET $live 200
+Check ($guestView.blocks.Count -eq 1 -and $guestView.blocks[0].sizes.primaryButton.md.width -eq '240px' -and
+    $previous.revision -eq $created.revision -and $null -eq $previous.blocks[0].sizes.primaryButton) 'Native preview changes independently of publication'
+$null = Request POST "$path/publish" 200 $editor @{ revision = $saved.revision }
+$guestView = Request GET $live 200
+$memberView = Request GET $live 200 $member
+Check ($guestView.blocks.Count -eq 1 -and $guestView.blocks[0].sizes.primaryButton.lg.width -eq '280px' -and
+    ($memberView.blocks.id -join ',') -eq "$($block.id),private" -and
+    $null -eq $memberView.blocks[1].PSObject.Properties['segments']) 'Native publication respects visibility and keeps responsive styles'
+# Use only a new copy for destructive checks. The source must stay published.
+$copySlug = "copy-$([guid]::NewGuid().ToString('N'))"
+Request POST "$path/duplicate" 401
+Request POST "$path/duplicate" 404 $other
+Request POST "$path/duplicate?slug=$nativeSlug" 409 $editor
+Request POST "$path/duplicate?slug=BAD" 400 $editor
+$duplicate = Request POST "$path/duplicate?slug=$copySlug" 201 $editor
+Check ($duplicate.id -and $duplicate.id -ne $created.id -and $duplicate.slug -eq $copySlug -and
+    $duplicate.revision -eq 1 -and $null -eq $duplicate.publishedRevision -and
+    $duplicate.content.blocks[2].hidden -and $duplicate.content.blocks[1].segments[0] -eq 'member') 'Duplicate has independent identity and copies the full private draft'
+$copyPath = "/api/landings/$($duplicate.id)"
+$copyPublic = "/api/public/landings/$copySlug"
+Request GET $copyPublic 404
+$rev = @{ revision = 1 }
+$null = Request POST "$copyPath/publish" 200 $editor $rev
+Request DELETE "${copyPath}?revision=1" 409 $editor
+Request POST "$copyPath/unpublish" 404 $other $rev
+Request POST "$copyPath/unpublish" 401 @{} $rev
+Request POST "$copyPath/unpublish" 409 $editor @{ revision = 2 }
+$null = Request GET $copyPublic 200
+$unpublished = Request POST "$copyPath/unpublish" 200 $editor $rev
+Check ($null -eq $unpublished.publishedRevision -and $unpublished.revision -eq 1) 'Unpublish preserves draft revision'
+Request GET $copyPublic 404
+$null = Request POST "$copyPath/unpublish" 200 $editor $rev
+$null = Request POST "$copyPath/publish" 200 $editor $rev
+$restored = Request GET $copyPublic 200
+Check ($restored.revision -eq 1) 'Unchanged publication can be restored'
+$duplicate.content.name = 'Edited copy'
+$modified = Request PUT $copyPath 200 $editor @{ revision = 1; content = $duplicate.content }
+Request POST "$copyPath/unpublish" 409 $editor $rev
+$null = Request POST "$copyPath/unpublish" 200 $editor @{ revision = $modified.revision }
+$draftOnly = Request GET $copyPath 200 $editor
+Check ($draftOnly.content.name -eq 'Edited copy' -and $null -eq $draftOnly.publishedRevision) 'Unpublish preserves newer unpublished edits'
+Request DELETE $copyPath 400 $editor
+Request DELETE "${copyPath}?revision=1" 409 $editor
+Request DELETE "${copyPath}?revision=2" 404 $other
+Request DELETE "${copyPath}?revision=2" 401
+Request DELETE "${copyPath}?revision=2" 204 $editor
+Request DELETE "${copyPath}?revision=2" 404 $editor
+Request GET $copyPath 404 $editor
+Request GET $copyPublic 404
+$original = Request GET $live 200
+Check ($original.name -eq $again.content.name -and $original.revision -eq $saved.revision -and
+    (AllLandings $editor).items.id -notcontains $duplicate.id) 'Deleted copy leaves the list and the original stays live'
+
+Write-Host "Editor v2: $base$live"
 
 Write-Host "Responsive landing: $base$livePath"
 Write-Host "Prototype cover: $base$coverPublic"

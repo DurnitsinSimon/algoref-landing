@@ -51,6 +51,7 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:-landing_local}
     volumes:
       - ./db/seed.sql:/seed.sql:ro
+      - ./docs/examples/frontend-event-cover-export.json:/event.json:ro
     command: ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-h", "postgres", "-U", "landing", "-d", "algoref_landing", "-f", "/seed.sql"]
     depends_on:
       migrate:
