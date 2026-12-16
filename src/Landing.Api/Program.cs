@@ -21,6 +21,7 @@ builder.Services.AddAuthentication("LocalPartner")
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy("partner", policy => policy.RequireAuthenticatedUser().RequireClaim("partner_id"));
 builder.Services.AddSingleton<ICourseCatalog, DemoCourseCatalog>();
+builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.AllowDuplicateProperties = false);
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 2 * 1024 * 1024);

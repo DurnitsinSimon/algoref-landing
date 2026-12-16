@@ -8,19 +8,28 @@ namespace Landing.Api.Landings;
 
 internal static class LandingRoutes
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-
     public static void MapLandingRoutes(this WebApplication app)
     {
         var editor = app.MapGroup("/api/landings").RequireAuthorization("partner").WithTags("Editor");
         editor.MapGet("", List).Produces<LandingList>();
         editor.MapPost("", Create).Produces<DraftView>(201);
         editor.MapGet("/{id:guid}", GetDraft).Produces<DraftView>();
-        editor.MapGet("/{id:guid}/preview", Preview).Produces<PublishedView>()
+        editor.MapGet("/{id:guid}/preview", Preview).Produces<EditorPublishedView>()
+            .WithDescription("lp-editor v2 returns siteStyle and native blocks. Legacy schema v1 returns theme and blocks with props.")
             .ProducesValidationProblem().Produces(401).Produces(403).Produces(404);
         editor.MapPut("/{id:guid}", Save).Produces<DraftView>();
         editor.MapPost("/{id:guid}/publish", Publish);
-        app.MapGet("/api/public/landings/{slug}", ReadPublished).WithTags("Site").Produces<PublishedView>();
+        editor.MapPost("/{id:guid}/duplicate", Duplicate).Produces<DraftView>(201)
+            .WithDescription("Copy the current draft. Optional query parameter slug sets the new address.")
+            .ProducesValidationProblem().Produces(404).Produces(409);
+        editor.MapPost("/{id:guid}/unpublish", Unpublish).Produces<DraftView>()
+            .WithDescription("Deactivate the public snapshot and keep the draft and publication history.")
+            .Produces(404).Produces(409);
+        editor.MapDelete("/{id:guid}", Delete).Produces(204)
+            .WithDescription("Permanently delete an unpublished page and all snapshots. Requires the current draft revision.")
+            .ProducesValidationProblem().Produces(404).Produces(409);
+        app.MapGet("/api/public/landings/{slug}", ReadPublished).WithTags("Site").Produces<EditorPublishedView>()
+            .WithDescription("lp-editor v2 returns siteStyle and native blocks. Legacy schema v1 returns theme and blocks with props.");
     }
 
     private const int DefaultPageSize = 20;
@@ -55,12 +64,12 @@ internal static class LandingRoutes
     private static async Task<IResult> Create(CreateLanding input, ClaimsPrincipal user, LandingDb db, CancellationToken ct)
     {
         if (!DocumentRules.ValidSlug(input.Slug)) return Invalid("slug", "Use lowercase Latin letters, digits and separating hyphens.");
-        if (DocumentRules.Validate(input.Content) is { } error) return Invalid("content", error);
+        if (DocumentRules.Validate(input.Content) is { } error) return Invalid(error.Path, error.Message);
 
         var page = new LandingPage
         {
             Id = Guid.NewGuid(), PartnerId = PartnerId(user), Slug = input.Slug,
-            Draft = JsonSerializer.Serialize(input.Content, Json),
+            Draft = input.Content.GetRawText(),
             UpdatedAt = DateTimeOffset.UtcNow
         };
         db.Add(page);
@@ -71,6 +80,45 @@ internal static class LandingRoutes
             return Results.Problem(statusCode: 409, detail: "Slug is already in use.");
         }
         return Results.Created($"/api/landings/{page.Id}", View(page));
+    }
+
+    private static async Task<IResult> Duplicate(Guid id, ClaimsPrincipal user, LandingDb db, CancellationToken ct,
+        string? slug = null)
+    {
+        var source = await Owned(id, user, db, ct);
+        if (source is null) return Results.NotFound();
+
+        // Copy only the editor document. Identity, timestamps and publication state belong to the new page.
+        var input = new CreateLanding(slug ?? $"copy-{Guid.NewGuid():N}", Read(source.Draft));
+        return await Create(input, user, db, ct);
+    }
+
+    private static async Task<IResult> Unpublish(Guid id, PublishDraft input, ClaimsPrincipal user, LandingDb db,
+        CancellationToken ct)
+    {
+        var page = await Owned(id, user, db, ct);
+        if (page is null) return Results.NotFound();
+        if (input.Revision != page.Revision) return Conflict();
+
+        page.PublishedRevision = null;
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { return Conflict(); }
+        return Results.Ok(View(page));
+    }
+
+    private static async Task<IResult> Delete(Guid id, int revision, ClaimsPrincipal user, LandingDb db, CancellationToken ct)
+    {
+        var page = await Owned(id, user, db, ct);
+        if (page is null) return Results.NotFound();
+        if (revision != page.Revision) return Conflict();
+        if (page.PublishedRevision is not null)
+            return Results.Problem(statusCode: 409, detail: "Unpublish the landing before deleting it.");
+
+        // The foreign key cascades deletion to this page's snapshots only.
+        db.Landings.Remove(page);
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { return Conflict(); }
+        return Results.NoContent();
     }
 
     private static async Task<IResult> GetDraft(Guid id, ClaimsPrincipal user, LandingDb db, CancellationToken ct)
@@ -87,7 +135,9 @@ internal static class LandingRoutes
         if (page is null) return Results.NotFound();
         if (segment is not ("guest" or "member")) return Invalid("segment", "Use guest or member.");
 
-        return Results.Ok(ViewForAudience(page.Slug, page.Revision, Read(page.Draft), segment));
+        var draft = Read(page.Draft);
+        if (DocumentRules.Validate(draft) is { } error) return Invalid(error.Path, error.Message);
+        return Results.Ok(ViewForAudience(page.Slug, page.Revision, draft, segment));
     }
 
     private static async Task<IResult> Save(Guid id, SaveDraft input, ClaimsPrincipal user, LandingDb db, CancellationToken ct)
@@ -95,9 +145,9 @@ internal static class LandingRoutes
         var page = await Owned(id, user, db, ct);
         if (page is null) return Results.NotFound();
         if (input.Revision != page.Revision) return Conflict();
-        if (DocumentRules.Validate(input.Content) is { } error) return Invalid("content", error);
+        if (DocumentRules.Validate(input.Content) is { } error) return Invalid(error.Path, error.Message);
 
-        page.Draft = JsonSerializer.Serialize(input.Content, Json);
+        page.Draft = input.Content.GetRawText();
         page.Revision++;
         page.UpdatedAt = DateTimeOffset.UtcNow;
         try { await db.SaveChangesAsync(ct); }
@@ -111,15 +161,21 @@ internal static class LandingRoutes
         if (page is null) return Results.NotFound();
         if (input.Revision != page.Revision) return Conflict();
 
+        var draft = Read(page.Draft);
+        if (DocumentRules.Validate(draft) is { } error) return Invalid(error.Path, error.Message);
         if (page.PublishedRevision != page.Revision)
         {
-            if (!Read(page.Draft).Blocks.Any(b => !b.Hidden))
+            if (draft.GetProperty("blocks").EnumerateArray().All(DocumentRules.Hidden))
                 return Invalid("content.blocks", "Add at least one visible block before publishing.");
 
-            db.Publications.Add(new Publication
+            // Republishing an unchanged draft reactivates its existing immutable snapshot.
+            if (!await db.Publications.AnyAsync(p => p.LandingId == id && p.Revision == page.Revision, ct))
             {
-                LandingId = id, Revision = page.Revision, Content = page.Draft, PublishedAt = DateTimeOffset.UtcNow
-            });
+                db.Publications.Add(new Publication
+                {
+                    LandingId = id, Revision = page.Revision, Content = page.Draft, PublishedAt = DateTimeOffset.UtcNow
+                });
+            }
             page.PublishedRevision = page.Revision;
             // EF saves the immutable snapshot and its active revision in one transaction.
             try { await db.SaveChangesAsync(ct); }
@@ -141,14 +197,30 @@ internal static class LandingRoutes
                               select new { published.Content, published.Revision }).SingleOrDefaultAsync(ct);
         if (snapshot is null) return Results.NotFound();
         var segment = context.User.HasClaim("segment", "member") ? "member" : "guest";
-        return Results.Ok(ViewForAudience(slug, snapshot.Revision, Read(snapshot.Content), segment));
+        // Snapshots may predate the current validation rules.
+        var content = Read(snapshot.Content);
+        if (DocumentRules.Validate(content) is not null) return Results.NotFound();
+        return Results.Ok(ViewForAudience(slug, snapshot.Revision, content, segment));
     }
 
-    private static PublishedView ViewForAudience(string slug, int revision, LandingDocument doc, string segment)
+    private static object ViewForAudience(string slug, int revision, JsonElement doc, string segment)
     {
-        var blocks = doc.Blocks.Where(b => DocumentRules.Visible(b, segment))
-            .Select(b => new PublicBlock(b.Id, b.Type, b.Props)).ToArray();
-        return new PublishedView(slug, revision, doc.Name, doc.Type, doc.Theme, blocks, doc.SchemaVersion);
+        var name = doc.GetProperty("name").GetString()!;
+        var type = doc.GetProperty("type").GetString()!;
+        var visible = doc.GetProperty("blocks").EnumerateArray().Where(b => DocumentRules.Visible(b, segment));
+        if (DocumentRules.IsEditor(doc))
+        {
+            var blocks = visible.Select(b => b.EnumerateObject()
+                .Where(p => p.Name is not ("hidden" or "segments"))
+                .ToDictionary(p => p.Name, p => p.Value)).ToArray();
+            return new EditorPublishedView(slug, revision, doc.GetProperty("app").GetString()!,
+                doc.GetProperty("version").GetInt32(), name, type, doc.GetProperty("siteStyle"), blocks);
+        }
+
+        // Existing schema v1 snapshots keep their original public contract.
+        var legacy = visible.Select(b => new PublicBlock(b.GetProperty("id").GetString()!,
+            b.GetProperty("type").GetString()!, b.GetProperty("props"))).ToArray();
+        return new PublishedView(slug, revision, name, type, doc.GetProperty("theme"), legacy, 1);
     }
 
     private static string PartnerId(ClaimsPrincipal user) => user.FindFirst("partner_id")!.Value;
@@ -179,7 +251,7 @@ internal static class LandingRoutes
             root.GetProperty("blocks").GetArrayLength());
     }
 
-    private static LandingDocument Read(string json) => JsonSerializer.Deserialize<LandingDocument>(json, Json)!;
+    private static JsonElement Read(string json) => JsonElement.Parse(json);
     private static DraftView View(LandingPage p) => new(p.Id, p.Slug, p.Revision, p.PublishedRevision, Read(p.Draft));
     private static IResult Invalid(string field, string message) =>
         Results.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] });

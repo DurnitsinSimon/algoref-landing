@@ -1,0 +1,1305 @@
+{
+  "info": {
+    "name": "Algoref Landing · Обложка из редактора",
+    "description": "Отправляйте запросы 29–52 по порядку. Для своей обложки задайте coverEditorJson в формате lp-editor v2 с siteStyle и блоком cover.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:5180"
+    },
+    {
+      "key": "coverEditorJson",
+      "value": ""
+    },
+    {
+      "key": "coverId",
+      "value": ""
+    },
+    {
+      "key": "coverSlug",
+      "value": ""
+    },
+    {
+      "key": "coverRevision",
+      "value": ""
+    },
+    {
+      "key": "coverHeroId",
+      "value": ""
+    },
+    {
+      "key": "coverContent",
+      "value": ""
+    },
+    {
+      "key": "coverBaseline",
+      "value": ""
+    },
+    {
+      "key": "coverExpected",
+      "value": ""
+    },
+    {
+      "key": "demoCopyId",
+      "value": ""
+    },
+    {
+      "key": "demoCopySlug",
+      "value": ""
+    },
+    {
+      "key": "demoCopyRevision",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "29 · Обложка · Создать из JSON редактора",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "for (const key of [\"coverId\", \"coverSlug\", \"coverRevision\", \"coverHeroId\", \"coverContent\", \"coverBaseline\", \"coverExpected\"]) vars.set(key, \"\");",
+              "",
+              "const sample = {",
+              "  \"app\": \"lp-editor\",",
+              "  \"version\": 2,",
+              "  \"name\": \"IT-фестиваль для детей\",",
+              "  \"type\": \"event\",",
+              "  \"blocks\": [",
+              "    {",
+              "      \"id\": \"15661017-cf6a-418b-b55e-14874b7106ad\",",
+              "      \"type\": \"cover\",",
+              "      \"layout\": \"split\",",
+              "      \"theme\": \"dark\",",
+              "      \"spacing\": \"normal\",",
+              "      \"showImage\": true,",
+              "      \"content\": {",
+              "        \"eyebrow\": \"<p>Очно и онлайн · первый урок бесплатно</p>\",",
+              "        \"title\": \"<p>IT-фестиваль<br>для детей и родителей</p>\",",
+              "        \"subtitle\": \"<p>Мастер-классы по программированию, дизайну и робототехнике. Попробуйте IT-направления за один день.</p>\",",
+              "        \"primaryButton\": \"<p>Узнать подробнее</p>\",",
+              "        \"secondaryButton\": \"<p>Программа дня</p>\",",
+              "        \"badges\": \"<p>Вход свободный</p><p>Для детей 7–17 лет</p><p>Призы участникам</p>\"",
+              "      },",
+              "      \"offsets\": {},",
+              "      \"sizes\": {},",
+              "      \"image\": {",
+              "        \"width\": 400,",
+              "        \"height\": 500",
+              "      },",
+              "      \"hidden\": false",
+              "    }",
+              "  ],",
+              "  \"siteStyle\": {",
+              "    \"accentColor\": \"#7C3AED\",",
+              "    \"backgroundColor\": \"#FFFFFF\",",
+              "    \"headingFont\": \"Onest\",",
+              "    \"bodyFont\": \"Golos Text\",",
+              "    \"borderRadius\": 4",
+              "  }",
+              "};",
+              "try {",
+              "    const input = vars.get(\"coverEditorJson\");",
+              "    const exported = input && input.trim() ? JSON.parse(input) : sample;",
+              "    if (exported?.app !== \"lp-editor\" || exported.version !== 2 || !Array.isArray(exported.blocks)) {",
+              "        throw new Error(\"Expected an lp-editor v2 export with a blocks array.\");",
+              "    }",
+              "    if (!exported.blocks.some(b => b.type === \"cover\" && b.id && !b.hidden && (!b.segments?.length || b.segments.includes(\"guest\")))) {",
+              "        throw new Error(\"Expected a cover visible to guests.\");",
+              "    }",
+              "    const slug = \"cover-demo-\" + pm.variables.replaceIn(\"{{$guid}}\");",
+              "    pm.variables.set(\"coverRequestBody\", JSON.stringify({ slug, content: exported }));",
+              "} catch (error) {",
+              "    console.error(error.message);",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) {",
+              "    const vars = pm.collectionVariables;",
+              "    const draft = pm.response.json();",
+              "    const expected = JSON.parse(pm.variables.get(\"coverRequestBody\")).content;",
+              "    pm.test(\"Complete editor document is unchanged\", () => pm.expect(draft.content).to.deep.equal(expected));",
+              "    const cover = expected.blocks.find(b => b.type === \"cover\" && !b.hidden && (!b.segments?.length || b.segments.includes(\"guest\")));",
+              "    vars.set(\"coverHeroId\", cover.id);",
+              "    vars.set(\"coverRevision\", draft.revision);",
+              "    vars.set(\"coverContent\", JSON.stringify(expected));",
+              "    vars.set(\"coverId\", draft.id);",
+              "    vars.set(\"coverSlug\", draft.slug);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer local-a"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings",
+        "body": {
+          "mode": "raw",
+          "raw": "{{coverRequestBody}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "Отправляет исходный JSON редактора в content без преобразования."
+      }
+    },
+    {
+      "name": "30 · Обложка · Опубликовать исходную обложку",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "if (!vars.get(\"coverId\")) {",
+              "    console.error(\"Run request 29 first.\");",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "    const vars = pm.collectionVariables;",
+              "    const document = JSON.parse(vars.get(\"coverContent\"));",
+              "    vars.set(\"coverBaseline\", JSON.stringify({ revision: pm.response.json().publishedRevision, document }));",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer local-a"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings/{{coverId}}/publish",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"revision\": {{coverRevision}}\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "31 · Обложка · Изменить и сохранить обложку",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "if (!vars.get(\"coverId\")) {",
+              "    console.error(\"Run request 29 first.\");",
+              "    pm.execution.skipRequest();",
+              "}",
+              "if (!vars.get(\"coverBaseline\")) {",
+              "    console.error(\"Publish the original draft with request 30 first.\");",
+              "    pm.execution.skipRequest();",
+              "}",
+              "const document = JSON.parse(vars.get(\"coverContent\"));",
+              "const cover = document.blocks.find(b => b.id === vars.get(\"coverHeroId\"));",
+              "cover.theme = \"light\";",
+              "cover.content.title = \"<p>IT-фестиваль<br>обновлённая программа</p>\";",
+              "cover.image = { ...cover.image, width: 440 };",
+              "cover.sizes = { ...cover.sizes, primaryButton: { base: { width: \"100%\" }, md: { width: \"240px\" }, lg: { width: \"280px\" } } };",
+              "document.siteStyle.accentColor = \"#2563EB\";",
+              "pm.variables.set(\"coverChangedSettings\", JSON.stringify(document));",
+              "pm.variables.set(\"coverRequestBody\", JSON.stringify({",
+              "    revision: Number(vars.get(\"coverRevision\")),",
+              "    content: document",
+              "}));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "    const vars = pm.collectionVariables;",
+              "    const draft = pm.response.json();",
+              "    pm.test(\"PUT keeps the complete document\", () => pm.expect(draft.content).to.deep.equal(JSON.parse(pm.variables.get(\"coverChangedSettings\"))));",
+              "    vars.set(\"coverRevision\", draft.revision);",
+              "    vars.set(\"coverContent\", JSON.stringify(draft.content));",
+              "    vars.set(\"coverExpected\", pm.variables.get(\"coverChangedSettings\"));",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer local-a"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings/{{coverId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{{coverRequestBody}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "Меняет HTML, тему, ширину изображения и акцент сайта. Добавляет пример адаптивных размеров кнопки."
+      }
+    },
+    {
+      "name": "32 · Обложка · Заново открыть черновик",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "if (!vars.get(\"coverId\")) {",
+              "    console.error(\"Run request 29 first.\");",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "    const vars = pm.collectionVariables;",
+              "    const document = pm.response.json().content;",
+              "    pm.test(\"Reopened JSON matches PUT\", () => pm.expect(document).to.deep.equal(JSON.parse(vars.get(\"coverExpected\"))));",
+              "    pm.test(\"Revision matches\", () => pm.expect(pm.response.json().revision).to.equal(Number(vars.get(\"coverRevision\"))));",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer local-a"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings/{{coverId}}"
+      }
+    },
+    {
+      "name": "33 · Обложка · Посмотреть предпросмотр",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "if (!vars.get(\"coverId\")) {",
+              "    console.error(\"Run request 29 first.\");",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "    const vars = pm.collectionVariables;",
+              "    const document = pm.response.json();",
+              "    const expected = JSON.parse(vars.get(\"coverExpected\"));",
+              "    const source = expected;",
+              "    const id = vars.get(\"coverHeroId\");",
+              "    const { hidden, segments, ...cover } = source.blocks.find(b => b.id === id);",
+              "    pm.test(\"Public cover and site style match the correct revision\", () => {",
+              "        pm.expect(document.blocks.find(b => b.id === id)).to.deep.equal(cover);",
+              "        pm.expect(document.siteStyle).to.deep.equal(source.siteStyle);",
+              "        pm.expect(document.version).to.equal(2);",
+              "    });",
+              "    pm.test(\"Revision matches\", () => pm.expect(document.revision).to.equal(Number(vars.get(\"coverRevision\"))));",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer local-a"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings/{{coverId}}/preview"
+      }
+    },
+    {
+      "name": "34 · Обложка · Проверить старую публичную версию",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "if (!vars.get(\"coverId\")) {",
+              "    console.error(\"Run request 29 first.\");",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "    const vars = pm.collectionVariables;",
+              "    const document = pm.response.json();",
+              "    const expected = JSON.parse(vars.get(\"coverBaseline\"));",
+              "    const source = expected.document;",
+              "    const id = vars.get(\"coverHeroId\");",
+              "    const { hidden, segments, ...cover } = source.blocks.find(b => b.id === id);",
+              "    pm.test(\"Public cover and site style match the correct revision\", () => {",
+              "        pm.expect(document.blocks.find(b => b.id === id)).to.deep.equal(cover);",
+              "        pm.expect(document.siteStyle).to.deep.equal(source.siteStyle);",
+              "        pm.expect(document.version).to.equal(2);",
+              "    });",
+              "    pm.test(\"Revision matches\", () => pm.expect(document.revision).to.equal(expected.revision));",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/public/landings/{{coverSlug}}"
+      }
+    },
+    {
+      "name": "35 · Обложка · Опубликовать правки",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "if (!vars.get(\"coverId\")) {",
+              "    console.error(\"Run request 29 first.\");",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "    pm.test(\"Saved revision has been published\", () => {",
+              "        pm.expect(pm.response.json().publishedRevision).to.equal(Number(pm.collectionVariables.get(\"coverRevision\")));",
+              "    });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer local-a"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings/{{coverId}}/publish",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"revision\": {{coverRevision}}\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "36 · Обложка · Проверить новые стили у посетителя",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "if (!vars.get(\"coverId\")) {",
+              "    console.error(\"Run request 29 first.\");",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "    const vars = pm.collectionVariables;",
+              "    const document = pm.response.json();",
+              "    const expected = JSON.parse(vars.get(\"coverExpected\"));",
+              "    const source = expected;",
+              "    const id = vars.get(\"coverHeroId\");",
+              "    const { hidden, segments, ...cover } = source.blocks.find(b => b.id === id);",
+              "    pm.test(\"Public cover and site style match the correct revision\", () => {",
+              "        pm.expect(document.blocks.find(b => b.id === id)).to.deep.equal(cover);",
+              "        pm.expect(document.siteStyle).to.deep.equal(source.siteStyle);",
+              "        pm.expect(document.version).to.equal(2);",
+              "    });",
+              "    pm.test(\"Revision matches\", () => pm.expect(document.revision).to.equal(Number(vars.get(\"coverRevision\"))));",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/public/landings/{{coverSlug}}"
+      }
+    },
+    {
+      "name": "37 · Валидация · HTML с атрибутами — 400",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "if (!vars.get(\"coverExpected\") || !vars.get(\"coverId\")) {",
+              "    console.error(\"Run requests 29–36 first.\");",
+              "    pm.execution.skipRequest();",
+              "}",
+              "const document = JSON.parse(vars.get(\"coverExpected\"));",
+              "const index = document.blocks.findIndex(b => b.id === vars.get(\"coverHeroId\"));",
+              "const cover = document.blocks[index];",
+              "cover.content.title = '<p style=\"color:red\">Test</p>';",
+              "pm.variables.set(\"invalidField\", \"content.blocks[\" + index + \"].content.title\");",
+              "pm.variables.set(\"coverRequestBody\", JSON.stringify({revision: Number(vars.get(\"coverRevision\")), content: document}));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Validation identifies the rejected field\", () => {",
+              "    pm.expect(pm.response.json().errors).to.have.own.property(pm.variables.get(\"invalidField\"));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer local-a"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings/{{coverId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{{coverRequestBody}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "Проверка отклонения правки после запросов 29–36."
+      }
+    },
+    {
+      "name": "38 · Валидация · Ссылка без HTTPS — 400",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "if (!vars.get(\"coverExpected\") || !vars.get(\"coverId\")) {",
+              "    console.error(\"Run requests 29–36 first.\");",
+              "    pm.execution.skipRequest();",
+              "}",
+              "const document = JSON.parse(vars.get(\"coverExpected\"));",
+              "const index = document.blocks.findIndex(b => b.id === vars.get(\"coverHeroId\"));",
+              "const cover = document.blocks[index];",
+              "cover.buttonUrl = \"http://example.org\";",
+              "pm.variables.set(\"invalidField\", \"content.blocks[\" + index + \"].buttonUrl\");",
+              "pm.variables.set(\"coverRequestBody\", JSON.stringify({revision: Number(vars.get(\"coverRevision\")), content: document}));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Validation identifies the rejected field\", () => {",
+              "    pm.expect(pm.response.json().errors).to.have.own.property(pm.variables.get(\"invalidField\"));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer local-a"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings/{{coverId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{{coverRequestBody}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "Проверка отклонения правки после запросов 29–36."
+      }
+    },
+    {
+      "name": "39 · Валидация · Отрицательная ширина — 400",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "if (!vars.get(\"coverExpected\") || !vars.get(\"coverId\")) {",
+              "    console.error(\"Run requests 29–36 first.\");",
+              "    pm.execution.skipRequest();",
+              "}",
+              "const document = JSON.parse(vars.get(\"coverExpected\"));",
+              "const index = document.blocks.findIndex(b => b.id === vars.get(\"coverHeroId\"));",
+              "const cover = document.blocks[index];",
+              "cover.image = { width: -1 };",
+              "pm.variables.set(\"invalidField\", \"content.blocks[\" + index + \"].image.width\");",
+              "pm.variables.set(\"coverRequestBody\", JSON.stringify({revision: Number(vars.get(\"coverRevision\")), content: document}));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Validation identifies the rejected field\", () => {",
+              "    pm.expect(pm.response.json().errors).to.have.own.property(pm.variables.get(\"invalidField\"));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer local-a"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings/{{coverId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{{coverRequestBody}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "Проверка отклонения правки после запросов 29–36."
+      }
+    },
+    {
+      "name": "40 · Валидация · Проверить сохранность черновика",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "if (!vars.get(\"coverExpected\") || !vars.get(\"coverId\")) {",
+              "    console.error(\"Run requests 29–36 first.\");",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "    const vars = pm.collectionVariables;",
+              "    const document = pm.response.json().content;",
+              "    pm.test(\"Reopened JSON matches PUT\", () => pm.expect(document).to.deep.equal(JSON.parse(vars.get(\"coverExpected\"))));",
+              "    pm.test(\"Revision matches\", () => pm.expect(pm.response.json().revision).to.equal(Number(vars.get(\"coverRevision\"))));",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer local-a"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings/{{coverId}}",
+        "description": "После трёх ошибок сохранения документ и ревизия должны остаться прежними."
+      }
+    },
+    {
+      "name": "41 · Управление · Дублировать черновик",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "for (const key of [\"demoCopyId\", \"demoCopySlug\", \"demoCopyRevision\"]) vars.set(key, \"\");",
+              "if (!vars.get(\"coverId\")) { console.error(\"Run requests 29–36 first.\"); pm.execution.skipRequest(); }"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) {",
+              "    const d = pm.response.json(), vars = pm.collectionVariables;",
+              "    pm.test(\"Independent unpublished copy of the complete draft\", () => {",
+              "        pm.expect(d.id).not.to.equal(vars.get(\"coverId\"));",
+              "        pm.expect(d.slug).not.to.equal(vars.get(\"coverSlug\"));",
+              "        pm.expect(d.revision).to.equal(1);",
+              "        pm.expect(d.publishedRevision).to.equal(null);",
+              "        pm.expect(d.content).to.deep.equal(JSON.parse(vars.get(\"coverContent\")));",
+              "    });",
+              "    if (d.id && d.id !== vars.get(\"coverId\") && d.slug.startsWith(\"copy-\")) {",
+              "        vars.set(\"demoCopyId\", d.id);",
+              "        vars.set(\"demoCopySlug\", d.slug);",
+              "        vars.set(\"demoCopyRevision\", String(d.revision));",
+              "    }",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "description": "Сценарий 41–52 после запросов 29–36. Запрос 50 окончательно удаляет созданную в 41 тестовую копию.",
+        "url": "{{baseUrl}}/api/landings/{{coverId}}/duplicate",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer local-a"
+          }
+        ]
+      }
+    },
+    {
+      "name": "42 · Управление · Копия пока недоступна гостю",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "const id = vars.get(\"demoCopyId\");",
+              "if (!id || id === vars.get(\"coverId\") || pm.variables.get(\"demoCopyId\") !== id ||",
+              "    !String(vars.get(\"demoCopySlug\")).startsWith(\"copy-\")) {",
+              "    console.error(\"Run request 41 to create a test copy.\");",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "description": "Сценарий 41–52 после запросов 29–36. Запрос 50 окончательно удаляет созданную в 41 тестовую копию.",
+        "url": "{{baseUrl}}/api/public/landings/{{demoCopySlug}}",
+        "header": []
+      }
+    },
+    {
+      "name": "43 · Управление · Опубликовать копию",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "const id = vars.get(\"demoCopyId\");",
+              "if (!id || id === vars.get(\"coverId\") || pm.variables.get(\"demoCopyId\") !== id ||",
+              "    !String(vars.get(\"demoCopySlug\")).startsWith(\"copy-\")) {",
+              "    console.error(\"Run request 41 to create a test copy.\");",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Published revision\", () => pm.expect(pm.response.json().publishedRevision).to.equal(1));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "description": "Сценарий 41–52 после запросов 29–36. Запрос 50 окончательно удаляет созданную в 41 тестовую копию.",
+        "url": "{{baseUrl}}/api/landings/{{demoCopyId}}/publish",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer local-a"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"revision\": {{demoCopyRevision}}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "44 · Управление · Удаление активной страницы запрещено",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "const id = vars.get(\"demoCopyId\");",
+              "if (!id || id === vars.get(\"coverId\") || pm.variables.get(\"demoCopyId\") !== id ||",
+              "    !String(vars.get(\"demoCopySlug\")).startsWith(\"copy-\")) {",
+              "    console.error(\"Run request 41 to create a test copy.\");",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "description": "Сценарий 41–52 после запросов 29–36. Запрос 50 окончательно удаляет созданную в 41 тестовую копию.",
+        "url": "{{baseUrl}}/api/landings/{{demoCopyId}}?revision={{demoCopyRevision}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer local-a"
+          }
+        ]
+      }
+    },
+    {
+      "name": "45 · Управление · Снять с публикации",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "const id = vars.get(\"demoCopyId\");",
+              "if (!id || id === vars.get(\"coverId\") || pm.variables.get(\"demoCopyId\") !== id ||",
+              "    !String(vars.get(\"demoCopySlug\")).startsWith(\"copy-\")) {",
+              "    console.error(\"Run request 41 to create a test copy.\");",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Draft remains intact and inactive\", () => {",
+              "    const d = pm.response.json();",
+              "    pm.expect(d.publishedRevision).to.equal(null);",
+              "    pm.expect(d.content).to.deep.equal(JSON.parse(pm.collectionVariables.get(\"coverContent\")));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "description": "Сценарий 41–52 после запросов 29–36. Запрос 50 окончательно удаляет созданную в 41 тестовую копию.",
+        "url": "{{baseUrl}}/api/landings/{{demoCopyId}}/unpublish",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer local-a"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"revision\": {{demoCopyRevision}}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "46 · Управление · Проверить недоступность для гостя",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "const id = vars.get(\"demoCopyId\");",
+              "if (!id || id === vars.get(\"coverId\") || pm.variables.get(\"demoCopyId\") !== id ||",
+              "    !String(vars.get(\"demoCopySlug\")).startsWith(\"copy-\")) {",
+              "    console.error(\"Run request 41 to create a test copy.\");",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "description": "Сценарий 41–52 после запросов 29–36. Запрос 50 окончательно удаляет созданную в 41 тестовую копию.",
+        "url": "{{baseUrl}}/api/public/landings/{{demoCopySlug}}",
+        "header": []
+      }
+    },
+    {
+      "name": "47 · Управление · Вернуть ту же публикацию",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "const id = vars.get(\"demoCopyId\");",
+              "if (!id || id === vars.get(\"coverId\") || pm.variables.get(\"demoCopyId\") !== id ||",
+              "    !String(vars.get(\"demoCopySlug\")).startsWith(\"copy-\")) {",
+              "    console.error(\"Run request 41 to create a test copy.\");",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Published revision\", () => pm.expect(pm.response.json().publishedRevision).to.equal(1));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "description": "Сценарий 41–52 после запросов 29–36. Запрос 50 окончательно удаляет созданную в 41 тестовую копию.",
+        "url": "{{baseUrl}}/api/landings/{{demoCopyId}}/publish",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer local-a"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"revision\": {{demoCopyRevision}}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "48 · Управление · Открыть восстановленную страницу",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "const id = vars.get(\"demoCopyId\");",
+              "if (!id || id === vars.get(\"coverId\") || pm.variables.get(\"demoCopyId\") !== id ||",
+              "    !String(vars.get(\"demoCopySlug\")).startsWith(\"copy-\")) {",
+              "    console.error(\"Run request 41 to create a test copy.\");",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Correct copy\", () => pm.expect(pm.response.json().slug).to.equal(pm.collectionVariables.get(\"demoCopySlug\")));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "description": "Сценарий 41–52 после запросов 29–36. Запрос 50 окончательно удаляет созданную в 41 тестовую копию.",
+        "url": "{{baseUrl}}/api/public/landings/{{demoCopySlug}}",
+        "header": []
+      }
+    },
+    {
+      "name": "49 · Управление · Повторно снять с публикации",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "const id = vars.get(\"demoCopyId\");",
+              "if (!id || id === vars.get(\"coverId\") || pm.variables.get(\"demoCopyId\") !== id ||",
+              "    !String(vars.get(\"demoCopySlug\")).startsWith(\"copy-\")) {",
+              "    console.error(\"Run request 41 to create a test copy.\");",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Draft remains intact and inactive\", () => {",
+              "    const d = pm.response.json();",
+              "    pm.expect(d.publishedRevision).to.equal(null);",
+              "    pm.expect(d.content).to.deep.equal(JSON.parse(pm.collectionVariables.get(\"coverContent\")));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "description": "Сценарий 41–52 после запросов 29–36. Запрос 50 окончательно удаляет созданную в 41 тестовую копию.",
+        "url": "{{baseUrl}}/api/landings/{{demoCopyId}}/unpublish",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer local-a"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"revision\": {{demoCopyRevision}}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "50 · Управление · Удалить тестовую копию навсегда",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "const id = vars.get(\"demoCopyId\");",
+              "if (!id || id === vars.get(\"coverId\") || pm.variables.get(\"demoCopyId\") !== id ||",
+              "    !String(vars.get(\"demoCopySlug\")).startsWith(\"copy-\")) {",
+              "    console.error(\"Run request 41 to create a test copy.\");",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "description": "Сценарий 41–52 после запросов 29–36. Запрос 50 окончательно удаляет созданную в 41 тестовую копию.",
+        "url": "{{baseUrl}}/api/landings/{{demoCopyId}}?revision={{demoCopyRevision}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer local-a"
+          }
+        ]
+      }
+    },
+    {
+      "name": "51 · Управление · Проверить отсутствие копии",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "const id = vars.get(\"demoCopyId\");",
+              "if (!id || id === vars.get(\"coverId\") || pm.variables.get(\"demoCopyId\") !== id ||",
+              "    !String(vars.get(\"demoCopySlug\")).startsWith(\"copy-\")) {",
+              "    console.error(\"Run request 41 to create a test copy.\");",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "description": "Сценарий 41–52 после запросов 29–36. Запрос 50 окончательно удаляет созданную в 41 тестовую копию.",
+        "url": "{{baseUrl}}/api/landings/{{demoCopyId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer local-a"
+          }
+        ]
+      }
+    },
+    {
+      "name": "52 · Управление · Проверить оригинал",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "const id = vars.get(\"demoCopyId\");",
+              "if (!id || id === vars.get(\"coverId\") || pm.variables.get(\"demoCopyId\") !== id ||",
+              "    !String(vars.get(\"demoCopySlug\")).startsWith(\"copy-\")) {",
+              "    console.error(\"Run request 41 to create a test copy.\");",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Original is still live\", () => pm.expect(pm.response.json().slug).to.equal(pm.collectionVariables.get(\"coverSlug\")));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "description": "Сценарий 41–52 после запросов 29–36. Запрос 50 окончательно удаляет созданную в 41 тестовую копию.",
+        "url": "{{baseUrl}}/api/public/landings/{{coverSlug}}",
+        "header": []
+      }
+    }
+  ]
+}
