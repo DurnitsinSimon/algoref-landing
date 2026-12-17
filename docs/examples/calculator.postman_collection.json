@@ -1,0 +1,487 @@
+{
+  "info": {
+    "name": "Algoref Landing · Калькулятор",
+    "description": "Запусти 54 и 55 по порядку, затем 57. В Body можно менять quantity от 4 до 48 с шагом 4. Скидка от 16 занятий — 10%, от 32 — 20%. Каждый запуск 54 создаёт новую страницу.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:5180"
+    },
+    {
+      "key": "calcSlug",
+      "value": ""
+    },
+    {
+      "key": "calcId",
+      "value": ""
+    },
+    {
+      "key": "calcRevision",
+      "value": ""
+    },
+    {
+      "key": "calcMember",
+      "value": "local-member"
+    },
+    {
+      "key": "calcEditor",
+      "value": "local-a"
+    }
+  ],
+  "item": [
+    {
+      "name": "54 · Создать черновик с калькуляторами",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/landings",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{calcEditor}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"slug\": \"{{calcNewSlug}}\",\n  \"content\": {\n    \"app\": \"lp-editor\",\n    \"version\": 2,\n    \"name\": \"Пакеты занятий\",\n    \"type\": \"course\",\n    \"siteStyle\": {},\n    \"blocks\": [\n      {\n        \"id\": \"intro\",\n        \"type\": \"cover\",\n        \"content\": {\n          \"title\": \"Пакеты занятий\"\n        }\n      },\n      {\n        \"id\": \"calc\",\n        \"type\": \"calculator\",\n        \"min\": 4,\n        \"max\": 48,\n        \"step\": 4,\n        \"default\": 16,\n        \"pricePer\": 1400,\n        \"discounts\": [\n          {\n            \"from\": 16,\n            \"pct\": 10\n          },\n          {\n            \"from\": 32,\n            \"pct\": 20\n          }\n        ]\n      },\n      {\n        \"id\": \"members\",\n        \"type\": \"calculator\",\n        \"min\": 4,\n        \"max\": 48,\n        \"step\": 4,\n        \"default\": 16,\n        \"pricePer\": 800,\n        \"discounts\": [\n          {\n            \"from\": 16,\n            \"pct\": 10\n          },\n          {\n            \"from\": 32,\n            \"pct\": 20\n          }\n        ],\n        \"segments\": [\n          \"member\"\n        ]\n      },\n      {\n        \"id\": \"calc/day\",\n        \"type\": \"calculator\",\n        \"min\": 4,\n        \"max\": 48,\n        \"step\": 4,\n        \"default\": 16,\n        \"pricePer\": 1000,\n        \"discounts\": [\n          {\n            \"from\": 16,\n            \"pct\": 10\n          },\n          {\n            \"from\": 32,\n            \"pct\": 20\n          }\n        ]\n      }\n    ]\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"calcNewSlug\", \"calc-\" + pm.variables.replaceIn(\"{{$guid}}\"));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) {",
+              "  const page = pm.response.json();",
+              "  pm.collectionVariables.set(\"calcId\", page.id);",
+              "  pm.collectionVariables.set(\"calcRevision\", page.revision);",
+              "  pm.collectionVariables.set(\"calcSlug\", page.slug);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "55 · Опубликовать черновик",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/landings/{{calcId}}/publish",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{calcEditor}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"revision\": {{calcRevision}}\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "56 · Посмотреть настройки гостя",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/public/landings/{{calcSlug}}",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Гостю доступен calc, скрыт members\", () => {",
+              "  const ids = pm.response.json().blocks.map(b => b.id);",
+              "  pm.expect(ids).to.include(\"calc\");",
+              "  pm.expect(ids).not.to.include(\"members\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "57 · Свой расчёт · меняй quantity в Body",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/public/landings/{{calcSlug}}/blocks/calc/calculate",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"quantity\": 16\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const q = JSON.parse(pm.request.body.raw).quantity;",
+              "const pct = q >= 32 ? 20 : q >= 16 ? 10 : 0;",
+              "const price = 1400;",
+              "pm.test(\"Проверить цену, скидку и итог\", () => {",
+              "  pm.expect(pm.response.json()).to.include({quantity:q, subtotal:q*price, discountPct:pct, total:q*price*(100-pct)/100, pricePerLesson:price*(100-pct)/100, currency:\"RUB\"});",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "58 · 4 занятия без скидки · 5 600 ₽",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/public/landings/{{calcSlug}}/blocks/calc/calculate",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"quantity\": 4\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const q = JSON.parse(pm.request.body.raw).quantity;",
+              "const pct = q >= 32 ? 20 : q >= 16 ? 10 : 0;",
+              "const price = 1400;",
+              "pm.test(\"Проверить цену, скидку и итог\", () => {",
+              "  pm.expect(pm.response.json()).to.include({quantity:q, subtotal:q*price, discountPct:pct, total:q*price*(100-pct)/100, pricePerLesson:price*(100-pct)/100, currency:\"RUB\"});",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "59 · 32 занятия со скидкой 20% · 35 840 ₽",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/public/landings/{{calcSlug}}/blocks/calc/calculate",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"quantity\": 32\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const q = JSON.parse(pm.request.body.raw).quantity;",
+              "const pct = q >= 32 ? 20 : q >= 16 ? 10 : 0;",
+              "const price = 1400;",
+              "pm.test(\"Проверить цену, скидку и итог\", () => {",
+              "  pm.expect(pm.response.json()).to.include({quantity:q, subtotal:q*price, discountPct:pct, total:q*price*(100-pct)/100, pricePerLesson:price*(100-pct)/100, currency:\"RUB\"});",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "60 · Подмена цены и скидок игнорируется",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/public/landings/{{calcSlug}}/blocks/calc/calculate",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"quantity\": 16,\n  \"pricePer\": 1,\n  \"discounts\": [\n    {\n      \"from\": 1,\n      \"pct\": 100\n    }\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const q = JSON.parse(pm.request.body.raw).quantity;",
+              "const pct = q >= 32 ? 20 : q >= 16 ? 10 : 0;",
+              "const price = 1400;",
+              "pm.test(\"Проверить цену, скидку и итог\", () => {",
+              "  pm.expect(pm.response.json()).to.include({quantity:q, subtotal:q*price, discountPct:pct, total:q*price*(100-pct)/100, pricePerLesson:price*(100-pct)/100, currency:\"RUB\"});",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "61 · Неверный шаг · 400",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/public/landings/{{calcSlug}}/blocks/calc/calculate",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"quantity\": 17\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Ошибка quantity\", () => pm.expect(pm.response.json().errors).to.have.property(\"quantity\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "62 · Выше максимума · 400",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/public/landings/{{calcSlug}}/blocks/calc/calculate",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"quantity\": 52\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Ошибка quantity\", () => pm.expect(pm.response.json().errors).to.have.property(\"quantity\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "63 · Гость не видит блок участника · 404",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/public/landings/{{calcSlug}}/blocks/members/calculate",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"quantity\": 16\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "64 · Участник · 11 520 ₽",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/public/landings/{{calcSlug}}/blocks/members/calculate",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{calcMember}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"quantity\": 16\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const q = JSON.parse(pm.request.body.raw).quantity;",
+              "const pct = q >= 32 ? 20 : q >= 16 ? 10 : 0;",
+              "const price = 800;",
+              "pm.test(\"Проверить цену, скидку и итог\", () => {",
+              "  pm.expect(pm.response.json()).to.include({quantity:q, subtotal:q*price, discountPct:pct, total:q*price*(100-pct)/100, pricePerLesson:price*(100-pct)/100, currency:\"RUB\"});",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "65 · ID со слешем calc/day · 4 000 ₽",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/public/landings/{{calcSlug}}/blocks/calc%2Fday/calculate",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"quantity\": 4\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const q = JSON.parse(pm.request.body.raw).quantity;",
+              "const pct = q >= 32 ? 20 : q >= 16 ? 10 : 0;",
+              "const price = 1000;",
+              "pm.test(\"Проверить цену, скидку и итог\", () => {",
+              "  pm.expect(pm.response.json()).to.include({quantity:q, subtotal:q*price, discountPct:pct, total:q*price*(100-pct)/100, pricePerLesson:price*(100-pct)/100, currency:\"RUB\"});",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
