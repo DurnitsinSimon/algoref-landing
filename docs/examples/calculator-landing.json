@@ -1,0 +1,23 @@
+{
+  "slug": "calculator-example",
+  "content": {
+    "app": "lp-editor",
+    "version": 2,
+    "name": "Пакеты занятий",
+    "type": "course",
+    "siteStyle": {},
+    "blocks": [
+      { "id": "intro", "type": "cover", "content": { "title": "Пакеты занятий" } },
+      {
+        "id": "calc",
+        "type": "calculator",
+        "min": 4,
+        "max": 48,
+        "step": 4,
+        "default": 16,
+        "pricePer": 1400,
+        "discounts": [ { "from": 16, "pct": 10 }, { "from": 32, "pct": 20 } ]
+      }
+    ]
+  }
+}
