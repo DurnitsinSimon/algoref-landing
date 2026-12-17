@@ -6,7 +6,55 @@ x-app: &app
     ConnectionStrings__Landing: "Host=postgres;Port=5432;Database=algoref_landing;Username=landing"
     LandingDb__Password: ${POSTGRES_PASSWORD:-landing_local}
 
+x-minio: &minio
+  image: algoref-landing-minio:local
+  build: ./infra/minio
+
+# Development only. Override both passwords in the ignored .env file.
+x-minio-admin: &minio-admin
+  MINIO_ROOT_USER: landing-admin
+  MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-local-only-minio-admin}
+
+x-image-storage: &image-storage
+  Storage__Endpoint: http://minio:9000
+  Storage__Bucket: landing-images
+  Storage__AccessKey: landing-api
+  Storage__SecretKey: ${MINIO_APP_PASSWORD:-local-only-minio-api}
+
 services:
+  minio:
+    <<: *minio
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment: *minio-admin
+    ports:
+      - "127.0.0.1:${MINIO_API_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - landing_images:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/minio/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  minio-init:
+    <<: *minio
+    environment:
+      <<: [*minio-admin, *image-storage]
+    entrypoint: ["/bin/sh", "/opt/init.sh"]
+    depends_on:
+      minio:
+        condition: service_healthy
+
+  minio-check:
+    <<: *minio
+    profiles: ["tools"]
+    environment: *image-storage
+    entrypoint: ["/bin/sh", "/opt/check.sh"]
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+
   postgres:
     image: postgres:17
     environment:
@@ -34,6 +82,7 @@ services:
     <<: *app
     environment:
       ASPNETCORE_ENVIRONMENT: Development
+      <<: *image-storage
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Landing: "Host=postgres;Port=5432;Database=algoref_landing;Username=landing"
       LandingDb__Password: ${POSTGRES_PASSWORD:-landing_local}
@@ -42,6 +91,8 @@ services:
       - "127.0.0.1:5180:8080"
     depends_on:
       migrate:
+        condition: service_completed_successfully
+      minio-init:
         condition: service_completed_successfully
 
   seed:
@@ -59,3 +110,4 @@ services:
 
 volumes:
   landing_data:
+  landing_images:

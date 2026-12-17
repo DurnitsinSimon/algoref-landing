@@ -1,12 +1,14 @@
 using Landing.Api.Catalog;
 using Landing.Api.Development;
 using Landing.Api.Landings;
+using Landing.Api.Media;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 var migrate = args is ["--migrate"];
-var builder = WebApplication.CreateBuilder(migrate ? [] : args);
+var checkMedia = args is ["--check-media"];
+var builder = WebApplication.CreateBuilder(migrate || checkMedia ? [] : args);
 if (!builder.Environment.IsDevelopment())
     throw new InvalidOperationException("Configure platform authentication before deploying outside Development.");
 
@@ -16,6 +18,7 @@ var connectionSettings = new NpgsqlConnectionStringBuilder(connection);
 if (builder.Configuration["LandingDb:Password"] is { } password)
     connectionSettings.Password = password;
 builder.Services.AddDbContext<LandingDb>(options => options.UseNpgsql(connectionSettings.ConnectionString));
+builder.Services.AddMedia(builder.Configuration);
 builder.Services.AddAuthentication("LocalPartner")
     .AddScheme<AuthenticationSchemeOptions, LocalPartnerHandler>("LocalPartner", _ => { });
 builder.Services.AddAuthorizationBuilder()
@@ -34,6 +37,14 @@ if (migrate)
     await db.Database.MigrateAsync();
     return;
 }
+if (checkMedia)
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+    await MediaCheck.RunAsync(scope.ServiceProvider.GetRequiredService<LandingDb>(),
+        scope.ServiceProvider.GetRequiredService<IMediaStorage>(), timeout.Token);
+    return;
+}
 app.UseExceptionHandler(new ExceptionHandlerOptions
 {
     StatusCodeSelector = exception => exception is BadHttpRequestException badRequest
@@ -46,4 +57,5 @@ app.UseAuthorization();
 app.MapOpenApi();
 app.MapLandingRoutes();
 app.MapCatalogRoutes();
+app.MapMediaRoutes();
 await app.RunAsync();
