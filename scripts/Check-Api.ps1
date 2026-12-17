@@ -419,6 +419,77 @@ $null = Request POST "$calcPath/publish" 200 $editor @{ revision = $calcSaved.re
 $calcLive = Request GET "/api/public/landings/$($calcDraft.slug)" 200
 Check (($calcLive.blocks | Where-Object id -eq 'calc').type -eq 'calculator') 'Published page returns the calculator block'
 
+# BE-05: price calculation on the published page
+function CalcBlock($id, $price) {
+    @{
+        id = $id; type = 'calculator'; min = 4; max = 48; step = 4; 'default' = 16; pricePer = $price
+        discounts = @(@{ 'from' = 16; pct = 10 }, @{ 'from' = 32; pct = 20 })
+    }
+}
+function PricePage($price) {
+    @{
+        app = 'lp-editor'; version = 2; name = 'Prices'; type = 'course'; siteStyle = @{}
+        blocks = @(
+            @{ id = 'intro'; type = 'cover'; content = @{ title = 'Lessons' } }
+            (CalcBlock 'calc' $price)
+            (CalcBlock 'calc/day' 1000)
+            (CalcBlock 'calc%2Fday' 1200)
+            ((CalcBlock 'members' 800) + @{ segments = @('member') })
+            ((CalcBlock 'secret' 777) + @{ hidden = $true })
+        )
+    }
+}
+
+$priceSlug = 'price-' + [guid]::NewGuid().ToString('N')
+$priceDraft = Request POST '/api/landings' 201 $editor @{ slug = $priceSlug; content = (PricePage 1400) }
+$pricePath = "/api/landings/$($priceDraft.id)"
+$calcUrl = "/api/public/landings/$priceSlug/blocks/calc/calculate"
+$schemaNow = Request GET '/openapi/v1.json' 200
+$requestSchema = $schemaNow.paths.'/api/public/landings/{slug}/blocks/{blockId}/calculate'.post.requestBody.content.'application/json'.schema
+if ($requestSchema.'$ref') {
+    $schemaKey = $requestSchema.'$ref'.Split('/')[-1]
+    $requestSchema = $schemaNow.components.schemas.$schemaKey
+}
+Check ($requestSchema.required -contains 'quantity' -and $requestSchema.properties.quantity.type -eq 'integer') 'OpenAPI requires integer quantity'
+Check ($null -ne $schemaNow.paths.'/api/public/landings/{slug}/blocks/{blockId}/calculate'.post.responses.'200'.content.'application/json'.schema) 'OpenAPI describes the calculation response'
+Request POST $calcUrl 404 @{} @{ quantity = 16 }
+$null = Request POST "$pricePath/publish" 200 $editor @{ revision = $priceDraft.revision }
+
+$quote = Request POST $calcUrl 200 @{} @{ quantity = 16 }
+Check ($quote.quantity -eq 16 -and $quote.subtotal -eq 22400 -and $quote.discountPct -eq 10 -and $quote.total -eq 20160 -and
+    $quote.pricePerLesson -eq 1260 -and $quote.currency -eq 'RUB') '16 lessons at 1400 RUB with 10% off cost 20160 RUB, 1260 RUB per lesson'
+$forged = Request POST $calcUrl 200 @{} @{ quantity = 4; pricePer = 1; discounts = @(@{ 'from' = 1; pct = 100 }) }
+Check ($forged.total -eq 5600 -and $forged.discountPct -eq 0) 'The request body cannot change the price or the discounts'
+BadBody POST $calcUrl @{ quantity = 17 } 'quantity'
+BadBody POST $calcUrl @{ quantity = 0 } 'quantity'
+BadBody POST $calcUrl @{ quantity = 52 } 'quantity'
+BadBody POST $calcUrl @{ quantity = 'abc' } 'quantity'
+BadBody POST $calcUrl @{} 'quantity'
+
+$blocksPath = "/api/public/landings/$priceSlug/blocks"
+$slashQuote = Request POST "$blocksPath/calc%2Fday/calculate" 200 @{} @{ quantity = 4 }
+$literalQuote = Request POST "$blocksPath/calc%252Fday/calculate" 200 @{} @{ quantity = 4 }
+Check ($slashQuote.total -eq 4000 -and $literalQuote.total -eq 4800) 'Slash and literal percent-encoded IDs select distinct calculators'
+Request POST "$blocksPath/intro/calculate" 404 @{} @{ quantity = 16 }
+Request POST "$blocksPath/missing/calculate" 404 @{} @{ quantity = 16 }
+Request POST "$blocksPath/secret/calculate" 404 @{} @{ quantity = 16 }
+Request POST "$blocksPath/secret/calculate" 404 $member @{ quantity = 16 }
+Request POST "$blocksPath/members/calculate" 404 @{} @{ quantity = 16 }
+$memberQuote = Request POST "$blocksPath/members/calculate" 200 $member @{ quantity = 16 }
+Check ($memberQuote.total -eq 11520 -and $memberQuote.pricePerLesson -eq 720) 'A member can calculate the block meant for members'
+Request POST '/api/public/landings/no-such-page/blocks/calc/calculate' 404 @{} @{ quantity = 16 }
+
+# A price edit reaches the calculation only after the next publication.
+$priceSaved = Request PUT $pricePath 200 $editor @{ revision = $priceDraft.revision; content = (PricePage 2000) }
+$beforePublish = Request POST $calcUrl 200 @{} @{ quantity = 16 }
+Check ($beforePublish.total -eq 20160) 'A draft price edit does not change the calculation before republication'
+$null = Request POST "$pricePath/publish" 200 $editor @{ revision = $priceSaved.revision }
+$afterPublish = Request POST $calcUrl 200 @{} @{ quantity = 16 }
+Check ($afterPublish.total -eq 28800 -and $afterPublish.pricePerLesson -eq 1800) 'The new price applies after republication'
+$null = Request POST "$pricePath/unpublish" 200 $editor @{ revision = $priceSaved.revision }
+Request POST $calcUrl 404 @{} @{ quantity = 16 }
+Write-Host 'OK  Calculation is unavailable after unpublish'
+
 Write-Host "Editor v2: $base$live"
 
 Write-Host "Responsive landing: $base$livePath"
