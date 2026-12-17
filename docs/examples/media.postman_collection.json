@@ -1,0 +1,65 @@
+{
+  "info": {
+    "name": "Algoref Landing · Media",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:5180"
+    },
+    {
+      "key": "mediaId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "53 · Media · Загрузить изображение",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer local-a"
+          }
+        ],
+        "url": "{{baseUrl}}/api/media/images",
+        "description": "Body → form-data → file → Select Files. Выберите один PNG, JPEG или WebP до 5 МиБ. Postman сам задаёт Content-Type. После 201 ID сохранится в mediaId.",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "file",
+              "type": "file",
+              "src": []
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) {",
+              "    const image = pm.response.json();",
+              "    pm.test(\"Image metadata\", () => {",
+              "        pm.expect(image.id).to.be.a(\"string\").and.not.empty;",
+              "        pm.expect(image.originalName).to.be.a(\"string\").and.not.empty;",
+              "        pm.expect(image.contentType).to.be.oneOf([\"image/png\", \"image/jpeg\", \"image/webp\"]);",
+              "        pm.expect(image.sizeBytes).to.be.within(1, 5242880);",
+              "        pm.expect(image).not.to.have.property(\"objectKey\");",
+              "        pm.expect(image).not.to.have.property(\"partnerId\");",
+              "    });",
+              "    pm.collectionVariables.set(\"mediaId\", image.id);",
+              "}"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

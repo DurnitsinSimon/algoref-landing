@@ -1,14 +1,18 @@
+using Landing.Api.Media;
 using Microsoft.EntityFrameworkCore;
 
 namespace Landing.Api.Landings;
 
 internal sealed class LandingDb(DbContextOptions<LandingDb> options) : DbContext(options)
 {
+    public DbSet<MediaFile> MediaFiles => Set<MediaFile>();
     public DbSet<LandingPage> Landings => Set<LandingPage>();
     public DbSet<Publication> Publications => Set<Publication>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
+        model.ApplyConfiguration(new MediaFileConfiguration());
+
         var pages = model.Entity<LandingPage>();
         pages.ToTable("landings");
         pages.HasIndex(p => p.Slug).IsUnique().HasDatabaseName("ux_landings_slug");
