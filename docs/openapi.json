@@ -68,7 +68,16 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/JsonElement"
+                "required": [
+                  "quantity"
+                ],
+                "type": "object",
+                "properties": {
+                  "quantity": {
+                    "type": "integer",
+                    "format": "int32"
+                  }
+                }
               }
             }
           },

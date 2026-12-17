@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json;
 using Landing.Api.Pricing;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -33,6 +34,11 @@ internal static class LandingRoutes
         app.MapGet("/api/public/landings/{slug}", ReadPublished).WithTags("Site").Produces<EditorPublishedView>()
             .WithDescription("lp-editor v2 returns siteStyle and native blocks. Legacy schema v1 returns theme and blocks with props.");
         app.MapPost("/api/public/landings/{slug}/blocks/{blockId}/calculate", Calculate).WithTags("Site")
+            .AddOpenApiOperationTransformer(async (operation, context, ct) =>
+            {
+                operation.RequestBody!.Content!["application/json"].Schema =
+                    await context.GetOrCreateSchemaAsync(typeof(CalculateRequest), null, ct);
+            })
             .Produces<PriceQuote>().ProducesValidationProblem().Produces(404)
             .WithDescription("Body: { \"quantity\": 16 }. Price and discounts come from the active publication and cannot be sent in the request. " +
                 "The visitor segment comes from authorization. 404: no publication, or the block is missing, hidden, " +
@@ -206,6 +212,21 @@ internal static class LandingRoutes
         return Results.Ok(ViewForAudience(slug, snapshot.Revision, content, Segment(context)));
     }
 
+    private static string CalculatorBlockId(HttpContext context, string blockId)
+    {
+        // Kestrel preserves %2F in route values. Decode the original segment once
+        // so IDs containing a literal "%2F" remain distinct from IDs containing "/".
+        if (!blockId.Contains("%2F", StringComparison.OrdinalIgnoreCase))
+            return blockId;
+
+        var target = context.Features.Get<IHttpRequestFeature>()?.RawTarget;
+        if (string.IsNullOrEmpty(target))
+            return blockId;
+
+        var segments = target.Split('?', 2)[0].TrimEnd('/').Split('/');
+        return segments.Length >= 2 ? Uri.UnescapeDataString(segments[^2]) : blockId;
+    }
+
     private static async Task<IResult> Calculate(string slug, string blockId, [FromBody] JsonElement body,
         HttpContext context, LandingDb db, CancellationToken ct)
     {
@@ -215,7 +236,7 @@ internal static class LandingRoutes
 
         var content = Read(snapshot.Content);
         if (DocumentRules.Validate(content) is not null) return Results.NotFound();
-        var result = PublicCalculation.Run(content, blockId, Segment(context), body);
+        var result = PublicCalculation.Run(content, CalculatorBlockId(context, blockId), Segment(context), body);
         return result.Status switch
         {
             CalculationStatus.Ok => Results.Ok(result.Quote),

@@ -432,6 +432,8 @@ function PricePage($price) {
         blocks = @(
             @{ id = 'intro'; type = 'cover'; content = @{ title = 'Lessons' } }
             (CalcBlock 'calc' $price)
+            (CalcBlock 'calc/day' 1000)
+            (CalcBlock 'calc%2Fday' 1200)
             ((CalcBlock 'members' 800) + @{ segments = @('member') })
             ((CalcBlock 'secret' 777) + @{ hidden = $true })
         )
@@ -443,6 +445,12 @@ $priceDraft = Request POST '/api/landings' 201 $editor @{ slug = $priceSlug; con
 $pricePath = "/api/landings/$($priceDraft.id)"
 $calcUrl = "/api/public/landings/$priceSlug/blocks/calc/calculate"
 $schemaNow = Request GET '/openapi/v1.json' 200
+$requestSchema = $schemaNow.paths.'/api/public/landings/{slug}/blocks/{blockId}/calculate'.post.requestBody.content.'application/json'.schema
+if ($requestSchema.'$ref') {
+    $schemaKey = $requestSchema.'$ref'.Split('/')[-1]
+    $requestSchema = $schemaNow.components.schemas.$schemaKey
+}
+Check ($requestSchema.required -contains 'quantity' -and $requestSchema.properties.quantity.type -eq 'integer') 'OpenAPI requires integer quantity'
 Check ($null -ne $schemaNow.paths.'/api/public/landings/{slug}/blocks/{blockId}/calculate'.post.responses.'200'.content.'application/json'.schema) 'OpenAPI describes the calculation response'
 Request POST $calcUrl 404 @{} @{ quantity = 16 }
 $null = Request POST "$pricePath/publish" 200 $editor @{ revision = $priceDraft.revision }
@@ -459,6 +467,9 @@ BadBody POST $calcUrl @{ quantity = 'abc' } 'quantity'
 BadBody POST $calcUrl @{} 'quantity'
 
 $blocksPath = "/api/public/landings/$priceSlug/blocks"
+$slashQuote = Request POST "$blocksPath/calc%2Fday/calculate" 200 @{} @{ quantity = 4 }
+$literalQuote = Request POST "$blocksPath/calc%252Fday/calculate" 200 @{} @{ quantity = 4 }
+Check ($slashQuote.total -eq 4000 -and $literalQuote.total -eq 4800) 'Slash and literal percent-encoded IDs select distinct calculators'
 Request POST "$blocksPath/intro/calculate" 404 @{} @{ quantity = 16 }
 Request POST "$blocksPath/missing/calculate" 404 @{} @{ quantity = 16 }
 Request POST "$blocksPath/secret/calculate" 404 @{} @{ quantity = 16 }

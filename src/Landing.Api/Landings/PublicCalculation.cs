@@ -1,7 +1,11 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Landing.Api.Pricing;
 
 namespace Landing.Api.Landings;
+
+// OpenAPI contract. Run validates the raw JSON to return field-specific errors.
+internal sealed record CalculateRequest([property: JsonNumberHandling(JsonNumberHandling.Strict)] int Quantity);
 
 internal enum CalculationStatus { Ok, NotFound, Invalid }
 
