@@ -56,6 +56,25 @@ function BadQuery($path, $field) {
     Write-Host "OK  400 names '$field' for $path"
 }
 
+# Expects 400 and a validation error that names the field, for a request with a JSON body.
+function BadBody($method, $path, $body, $field) {
+    $json = $body | ConvertTo-Json -Depth 12
+    try {
+        Invoke-WebRequest -Uri "$base$path" -Method $method -Headers $editor -TimeoutSec 10 -UseBasicParsing `
+            -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($json)) | Out-Null
+        throw "$method $path returned 200 (expected 400)."
+    } catch {
+        if ($null -eq $_.Exception.Response) { throw }
+        $code = [int]$_.Exception.Response.StatusCode
+        if ($code -ne 400) { throw "$method $path returned $code (expected 400)." }
+        $text = $_.ErrorDetails.Message
+        if (!$text) { $text = [IO.StreamReader]::new($_.Exception.Response.GetResponseStream()).ReadToEnd() }
+        $errors = ($text | ConvertFrom-Json).errors
+        if ($null -eq $errors -or $null -eq $errors.PSObject.Properties[$field]) { throw "$method ${path}: 400 does not name '$field'." }
+    }
+    Write-Host "OK  400 names '$field' for $method $path"
+}
+
 if ($CheckSeed) {
     $seed = '/api/landings/f5e40c57-d0ad-495a-b534-4aa374ec59a'
     $course = Request GET '/api/public/landings/seed-course' 200
@@ -362,6 +381,43 @@ Request GET $copyPublic 404
 $original = Request GET $live 200
 Check ($original.name -eq $again.content.name -and $original.revision -eq $saved.revision -and
     (AllLandings $editor).items.id -notcontains $duplicate.id) 'Deleted copy leaves the list and the original stays live'
+
+# BE-04: calculator block settings
+function CalcDocument($price) {
+    @{
+        app = 'lp-editor'; version = 2; name = 'Calculator'; type = 'course'; siteStyle = @{}
+        blocks = @(@{
+            id = 'calc'; type = 'calculator'; min = 4; max = 48; step = 4; 'default' = 16; pricePer = $price
+            discounts = @(@{ 'from' = 16; pct = 10 }, @{ 'from' = 32; pct = 20 })
+        })
+    }
+}
+
+$calcExample = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../docs/examples/calculator-landing.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$calcExample.slug = 'calc-' + [guid]::NewGuid().ToString('N')
+$calcDraft = Request POST '/api/landings' 201 $editor $calcExample
+$calcPath = "/api/landings/$($calcDraft.id)"
+$calcBlock = $calcDraft.content.blocks | Where-Object id -eq 'calc'
+Check (($calcDraft.content.blocks.id -join ',') -eq 'intro,calc' -and $calcBlock.pricePer -eq 1400 -and
+    $calcBlock.'default' -eq 16 -and $calcBlock.discounts[1].pct -eq 20) 'Calculator block is saved as sent, next to a cover'
+$calcText = Request POST '/api/landings' 201 $editor @{ slug = 'calc-' + [guid]::NewGuid().ToString('N'); content = (CalcDocument '1400') }
+Check ($calcText.content.blocks[0].pricePer -is [string] -and $calcText.content.blocks[0].pricePer -eq '1400') 'POST accepts a string price and stores it unchanged'
+$calcSaved = Request PUT $calcPath 200 $editor @{ revision = $calcDraft.revision; content = (CalcDocument '1500') }
+Check ($calcSaved.revision -eq ($calcDraft.revision + 1) -and $calcSaved.content.blocks[0].pricePer -eq '1500') 'PUT accepts a string price and raises the revision'
+
+$badCalc = CalcDocument 1400
+$badCalc.blocks[0]['default'] = 17
+BadBody PUT $calcPath @{ revision = $calcSaved.revision; content = $badCalc } 'content.blocks[0].default'
+$calcAfter = Request GET $calcPath 200 $editor
+Check ($calcAfter.revision -eq $calcSaved.revision -and $calcAfter.content.blocks[0].pricePer -eq '1500' -and
+    $calcAfter.content.blocks[0].'default' -eq 16) 'Rejected save keeps the stored document and its revision'
+BadBody POST '/api/landings' @{ slug = 'calc-' + [guid]::NewGuid().ToString('N'); content = $badCalc } 'content.blocks[0].default'
+$legacyCalc = @{ schemaVersion = 1; name = 'Old'; type = 'course'; theme = @{}; blocks = @(@{ id = 'calc'; type = 'calculator'; props = @{} }) }
+BadBody POST '/api/landings' @{ slug = 'calc-' + [guid]::NewGuid().ToString('N'); content = $legacyCalc } 'content.blocks[0].type'
+
+$null = Request POST "$calcPath/publish" 200 $editor @{ revision = $calcSaved.revision }
+$calcLive = Request GET "/api/public/landings/$($calcDraft.slug)" 200
+Check (($calcLive.blocks | Where-Object id -eq 'calc').type -eq 'calculator') 'Published page returns the calculator block'
 
 Write-Host "Editor v2: $base$live"
 

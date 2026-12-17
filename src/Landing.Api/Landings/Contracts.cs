@@ -79,6 +79,9 @@ internal static partial class DocumentRules
             if (editor && type == "cover" && Field(block, "content").ValueKind != JsonValueKind.Object)
                 return new($"content.blocks[{i}].content", "Must be an object.");
             if (editor && DocumentSafety.CheckBlock(block, i) is { } issue) return issue;
+            if (editor && type == CalculatorBlock.Type &&
+                CalculatorBlock.Read(block, $"content.blocks[{i}]").Error is { } calculatorError)
+                return calculatorError;
             if (Field(block, "hidden").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.True or JsonValueKind.False))
                 return new($"content.blocks[{i}].hidden", "Must be a boolean.");
             var segments = Field(block, "segments");
