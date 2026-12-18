@@ -1,0 +1,51 @@
+{
+  "folders": [
+    {
+      "name": "backend",
+      "path": "."
+    },
+    {
+      "name": "frontend",
+      "path": "../frontend"
+    }
+  ],
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      {
+        "label": "Algoref: Docker API",
+        "type": "process",
+        "command": "docker",
+        "args": [
+          "compose",
+          "-p",
+          "algoref-landing",
+          "up",
+          "-d",
+          "--build"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder:backend}"
+        },
+        "problemMatcher": []
+      },
+      {
+        "label": "Algoref: Start",
+        "dependsOn": "Algoref: Docker API",
+        "type": "shell",
+        "command": "npm run dev -- --host 127.0.0.1 --port 5173 --strictPort",
+        "options": {
+          "cwd": "${workspaceFolder:frontend}"
+        },
+        "problemMatcher": [],
+        "group": {
+          "kind": "build",
+          "isDefault": true
+        },
+        "windows": {
+          "command": "npm.cmd run dev -- --host 127.0.0.1 --port 5173 --strictPort"
+        }
+      }
+    ]
+  }
+}

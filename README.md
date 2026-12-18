@@ -6,6 +6,28 @@
 
 Создавайте ветку задачи от актуальной `dev` с именем вроде `be-06-course-catalog` и открывайте PR в `dev`. После проверки изменений в `dev` открывайте отдельный PR из `dev` в `main`.
 
+## Первый запуск на macOS с фронтендом
+
+Понадобятся Git, запущенный Docker Desktop, Node.js 24 с npm и VS Code. Для запуска API в Docker локальный .NET SDK не нужен. Для разработки и тестов C# вне контейнера установите .NET SDK 10.
+
+В новой папке клонируйте обе ветки `dev` рядом. Если папка `backend` уже есть, пропустите её клонирование.
+
+```sh
+git clone -b dev https://github.com/DurnitsinSimon/algoref-landing.git backend
+git clone -b dev https://github.com/uniqwer77/landing-builder.git frontend
+(cd frontend && npm ci)
+open -a "Visual Studio Code" backend/Algoref.code-workspace
+```
+
+В VS Code нажмите **⌘⇧B** и выберите `Algoref: Start`, если появится список. Задача собирает и запускает Docker Compose, затем запускает Vite. Откройте [редактор](http://127.0.0.1:5173) и [OpenAPI](http://127.0.0.1:5180/openapi/v1.json). Для запуска без VS Code выполните из общей папки:
+
+```sh
+(cd backend && docker compose -p algoref-landing up -d --build)
+(cd frontend && npm run dev -- --host 127.0.0.1 --port 5173 --strictPort)
+```
+
+При имени папки `backend` указывайте `-p algoref-landing` также для остальных команд Compose, чтобы они использовали тот же проект и тома. Для демоданных в отдельном терминале из папки `backend` выполните `docker compose -p algoref-landing run --rm seed`. Эта команда обновляет четыре демонстрационных черновика. Данные с другого компьютера, включая файлы MinIO и локальные правки в браузере, через Git не переносятся.
+
 ## Локальный запуск через Docker
 
 Запустите Docker Desktop. Если API работает через локальный скрипт, остановите его нажатием Ctrl+C для освобождения порта 5180. Из корня проекта выполните:
