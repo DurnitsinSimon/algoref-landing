@@ -490,6 +490,56 @@ $null = Request POST "$pricePath/unpublish" 200 $editor @{ revision = $priceSave
 Request POST $calcUrl 404 @{} @{ quantity = 16 }
 Write-Host 'OK  Calculation is unavailable after unpublish'
 
+# BE-08: price preview in the editor, calculated from the saved draft
+$prevPage = Request POST '/api/landings' 201 $editor @{ slug = 'preview-price-' + [guid]::NewGuid().ToString('N'); content = (PricePage 1400) }
+$prevPath = "/api/landings/$($prevPage.id)"
+$null = Request POST "$prevPath/publish" 200 $editor @{ revision = $prevPage.revision }
+$prevSaved = Request PUT $prevPath 200 $editor @{ revision = $prevPage.revision; content = (PricePage 2000) }
+$prevBlocks = "$prevPath/blocks"
+$prevUrl = "$prevBlocks/calc/calculate"
+$prevPublic = "/api/public/landings/$($prevPage.slug)/blocks/calc/calculate"
+$prevBefore = Request GET $prevPath 200 $editor
+
+$prevQuote = Request POST $prevUrl 200 $editor @{ quantity = 16 }
+Check ($prevQuote.quantity -eq 16 -and $prevQuote.subtotal -eq 32000 -and $prevQuote.discountPct -eq 10 -and $prevQuote.total -eq 28800 -and
+    $prevQuote.pricePerLesson -eq 1800 -and $prevQuote.currency -eq 'RUB') 'The editor calculates from the saved draft price before publication'
+$visitorQuote = Request POST $prevPublic 200 @{} @{ quantity = 16 }
+Check ($visitorQuote.total -eq 20160) 'A visitor still gets the published price while the draft differs'
+$prevForged = Request POST $prevUrl 200 $editor @{ quantity = 4; pricePer = 1; discounts = @(@{ 'from' = 1; pct = 100 }) }
+Check ($prevForged.total -eq 8000 -and $prevForged.discountPct -eq 0) 'The request body cannot change the draft price either'
+
+Request POST $prevUrl 401 @{} @{ quantity = 16 }
+Request POST $prevUrl 404 $other @{ quantity = 16 }
+Request POST "/api/landings/$([guid]::NewGuid())/blocks/calc/calculate" 404 $editor @{ quantity = 16 }
+BadBody POST "$prevUrl`?segment=other" @{ quantity = 16 } 'segment'
+BadBody POST $prevUrl @{ quantity = 17 } 'quantity'
+BadBody POST $prevUrl @{ quantity = 0 } 'quantity'
+BadBody POST $prevUrl @{ quantity = 'abc' } 'quantity'
+BadBody POST $prevUrl @{} 'quantity'
+
+Request POST "$prevBlocks/intro/calculate" 404 $editor @{ quantity = 16 }
+Request POST "$prevBlocks/missing/calculate" 404 $editor @{ quantity = 16 }
+Request POST "$prevBlocks/secret/calculate" 404 $editor @{ quantity = 16 }
+Request POST "$prevBlocks/secret/calculate?segment=member" 404 $editor @{ quantity = 16 }
+Request POST "$prevBlocks/members/calculate" 404 $editor @{ quantity = 16 }
+Request POST "$prevBlocks/members/calculate?segment=guest" 404 $editor @{ quantity = 16 }
+$prevMember = Request POST "$prevBlocks/members/calculate?segment=member" 200 $editor @{ quantity = 16 }
+Check ($prevMember.total -eq 11520 -and $prevMember.pricePerLesson -eq 720) 'The member segment calculates the block meant for members'
+$prevSlash = Request POST "$prevBlocks/calc%2Fday/calculate" 200 $editor @{ quantity = 4 }
+$prevLiteral = Request POST "$prevBlocks/calc%252Fday/calculate" 200 $editor @{ quantity = 4 }
+Check ($prevSlash.total -eq 4000 -and $prevLiteral.total -eq 4800) 'Slash and literal percent-encoded IDs select distinct calculators in the editor'
+
+$prevAfter = Request GET $prevPath 200 $editor
+Check ($prevAfter.revision -eq $prevBefore.revision -and $prevAfter.publishedRevision -eq $prevBefore.publishedRevision -and
+    $prevAfter.revision -eq $prevSaved.revision) 'Calculation changes neither the draft nor the published revision'
+$prevSchema = Request GET '/openapi/v1.json' 200
+$prevOperation = $prevSchema.paths.'/api/landings/{id}/blocks/{blockId}/calculate'.post
+Check ($null -ne $prevOperation.responses.'200'.content.'application/json'.schema -and
+    $null -ne ($prevOperation.parameters | Where-Object name -eq 'segment')) 'OpenAPI describes the editor calculation and its segment parameter'
+$prevBody = $prevOperation.requestBody.content.'application/json'.schema
+if ($prevBody.'$ref') { $prevBody = $prevSchema.components.schemas.($prevBody.'$ref'.Split('/')[-1]) }
+Check ($prevBody.required -contains 'quantity' -and $prevBody.properties.quantity.type -eq 'integer') 'OpenAPI requires integer quantity in the editor request'
+
 Write-Host "Editor v2: $base$live"
 
 Write-Host "Responsive landing: $base$livePath"

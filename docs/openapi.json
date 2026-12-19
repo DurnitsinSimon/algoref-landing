@@ -467,6 +467,88 @@
         }
       }
     },
+    "/api/landings/{id}/blocks/{blockId}/calculate": {
+      "post": {
+        "tags": [
+          "Editor"
+        ],
+        "description": "Body: { \"quantity\": 16 }. Calculates the price from the saved draft, so the editor sees it before publication. Query parameter segment (guest by default, or member) works as in preview; any other value is 400. 404: another partner's or missing page, or the block is missing, hidden, not available to the segment, or not a calculator. 400: invalid quantity or step, reported for the field quantity. Nothing is saved and no revision changes.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "blockId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "segment",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "guest"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "required": [
+                  "quantity"
+                ],
+                "type": "object",
+                "properties": {
+                  "quantity": {
+                    "type": "integer",
+                    "format": "int32"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceQuote"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/api/landings/{id}/publish": {
       "post": {
         "tags": [

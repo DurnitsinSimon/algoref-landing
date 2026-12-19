@@ -20,6 +20,17 @@ internal static class LandingRoutes
         editor.MapGet("/{id:guid}/preview", Preview).Produces<EditorPublishedView>()
             .WithDescription("lp-editor v2 returns siteStyle and native blocks. Legacy schema v1 returns theme and blocks with props.")
             .ProducesValidationProblem().Produces(401).Produces(403).Produces(404);
+        editor.MapPost("/{id:guid}/blocks/{blockId}/calculate", CalculateDraft)
+            .AddOpenApiOperationTransformer(async (operation, context, ct) =>
+            {
+                operation.RequestBody!.Content!["application/json"].Schema =
+                    await context.GetOrCreateSchemaAsync(typeof(CalculateRequest), null, ct);
+            })
+            .Produces<PriceQuote>().ProducesValidationProblem().Produces(401).Produces(404)
+            .WithDescription("Body: { \"quantity\": 16 }. Calculates the price from the saved draft, so the editor sees it before publication. " +
+                "Query parameter segment (guest by default, or member) works as in preview; any other value is 400. " +
+                "404: another partner's or missing page, or the block is missing, hidden, not available to the segment, or not a calculator. " +
+                "400: invalid quantity or step, reported for the field quantity. Nothing is saved and no revision changes.");
         editor.MapPut("/{id:guid}", Save).Produces<DraftView>();
         editor.MapPost("/{id:guid}/publish", Publish);
         editor.MapPost("/{id:guid}/duplicate", Duplicate).Produces<DraftView>(201)
@@ -236,14 +247,29 @@ internal static class LandingRoutes
 
         var content = Read(snapshot.Content);
         if (DocumentRules.Validate(content) is not null) return Results.NotFound();
-        var result = PublicCalculation.Run(content, CalculatorBlockId(context, blockId), Segment(context), body);
-        return result.Status switch
-        {
-            CalculationStatus.Ok => Results.Ok(result.Quote),
-            CalculationStatus.Invalid => Invalid(result.Error!.Path, result.Error.Message),
-            _ => Results.NotFound()
-        };
+        return Answer(PublicCalculation.Run(content, CalculatorBlockId(context, blockId), Segment(context), body));
     }
+
+    // The same calculation for the owner, on the saved draft instead of the active publication. Nothing is written.
+    private static async Task<IResult> CalculateDraft(Guid id, string blockId, [FromBody] JsonElement body,
+        HttpContext context, LandingDb db, CancellationToken ct, string segment = "guest")
+    {
+        context.Response.Headers.CacheControl = "private, no-store";
+        var page = await Owned(id, context.User, db, ct);
+        if (page is null) return Results.NotFound();
+        if (segment is not ("guest" or "member")) return Invalid("segment", "Use guest or member.");
+
+        var draft = Read(page.Draft);
+        if (DocumentRules.Validate(draft) is { } error) return Invalid(error.Path, error.Message);
+        return Answer(PublicCalculation.Run(draft, CalculatorBlockId(context, blockId), segment, body));
+    }
+
+    private static IResult Answer(CalculationResult result) => result.Status switch
+    {
+        CalculationStatus.Ok => Results.Ok(result.Quote),
+        CalculationStatus.Invalid => Invalid(result.Error!.Path, result.Error.Message),
+        _ => Results.NotFound()
+    };
 
     private sealed record ActiveSnapshot(string Content, int Revision);
 
