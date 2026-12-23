@@ -1,0 +1,826 @@
+{
+  "info": {
+    "name": "Algoref Landing · Сквозной сценарий калькулятора",
+    "description": "Запусти запросы 66–87 по порядку или целиком через Newman. Каждый запуск создаёт свой лендинг с уникальным slug, сохраняет ID и ревизию в переменные коллекции и в конце удаляет только эту страницу. Демоданные seed не меняются, ручная замена ID не нужна.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:5180"
+    },
+    {
+      "key": "wfEditor",
+      "value": "local-a"
+    },
+    {
+      "key": "wfOther",
+      "value": "local-b"
+    },
+    {
+      "key": "wfSlug",
+      "value": ""
+    },
+    {
+      "key": "wfId",
+      "value": ""
+    },
+    {
+      "key": "wfRevision",
+      "value": ""
+    },
+    {
+      "key": "wfEditorTotal",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "66 · Создать тестовый лендинг с калькулятором",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{wfEditor}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"slug\": \"{{wfSlug}}\",\n  \"content\": {\n    \"app\": \"lp-editor\",\n    \"version\": 2,\n    \"name\": \"Сквозной сценарий калькулятора\",\n    \"type\": \"course\",\n    \"siteStyle\": {},\n    \"blocks\": [\n      {\n        \"id\": \"intro\",\n        \"type\": \"cover\",\n        \"content\": {\n          \"title\": \"Пакеты занятий\"\n        }\n      },\n      {\n        \"id\": \"calc\",\n        \"type\": \"calculator\",\n        \"min\": 4,\n        \"max\": 48,\n        \"step\": 4,\n        \"default\": 16,\n        \"pricePer\": 1400,\n        \"discounts\": [\n          {\n            \"from\": 16,\n            \"pct\": 10\n          },\n          {\n            \"from\": 32,\n            \"pct\": 20\n          }\n        ]\n      },\n      {\n        \"id\": \"members\",\n        \"type\": \"calculator\",\n        \"min\": 4,\n        \"max\": 48,\n        \"step\": 4,\n        \"default\": 16,\n        \"pricePer\": 800,\n        \"discounts\": [\n          {\n            \"from\": 16,\n            \"pct\": 10\n          },\n          {\n            \"from\": 32,\n            \"pct\": 20\n          }\n        ],\n        \"segments\": [\n          \"member\"\n        ]\n      }\n    ]\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Каждый запуск создаёт свою страницу: slug уникален, ID и ревизия берутся из ответов.",
+              "pm.collectionVariables.set(\"wfSlug\", \"wf-\" + pm.variables.replaceIn(\"{{$guid}}\"));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "const draft = pm.response.json();",
+              "pm.collectionVariables.set(\"wfId\", draft.id);",
+              "pm.collectionVariables.set(\"wfRevision\", String(draft.revision));",
+              "pm.test(\"Страница создана с уникальным slug этого запуска\", () => pm.expect(draft.slug).to.eql(pm.collectionVariables.get(\"wfSlug\")));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "67 · Расчёт в редакторе до публикации · 20 160 ₽",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{wfEditor}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings/{{wfId}}/blocks/calc/calculate",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"quantity\": 16\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Количество, сумма до скидки, скидка, итог и цена занятия\", () => {",
+              "  pm.expect(pm.response.json()).to.include({quantity:16, subtotal:22400, discountPct:10, total:20160, pricePerLesson:1260, currency:\"RUB\"});",
+              "});",
+              "pm.collectionVariables.set(\"wfEditorTotal\", String(pm.response.json().total));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "68 · Посетитель до публикации · 404",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/public/landings/{{wfSlug}}/blocks/calc/calculate",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"quantity\": 16\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "69 · Опубликовать лендинг",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{wfEditor}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings/{{wfId}}/publish",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"revision\": {{wfRevision}}\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Опубликована текущая ревизия\", () => pm.expect(String(pm.response.json().publishedRevision)).to.eql(pm.collectionVariables.get(\"wfRevision\")));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "70 · Расчёт посетителя после публикации · 20 160 ₽",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/public/landings/{{wfSlug}}/blocks/calc/calculate",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"quantity\": 16\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Количество, сумма до скидки, скидка, итог и цена занятия\", () => {",
+              "  pm.expect(pm.response.json()).to.include({quantity:16, subtotal:22400, discountPct:10, total:20160, pricePerLesson:1260, currency:\"RUB\"});",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "71 · Изменить цену в черновике до 2 000 ₽",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{wfEditor}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings/{{wfId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"revision\": {{wfRevision}},\n  \"content\": {\n    \"app\": \"lp-editor\",\n    \"version\": 2,\n    \"name\": \"Сквозной сценарий калькулятора\",\n    \"type\": \"course\",\n    \"siteStyle\": {},\n    \"blocks\": [\n      {\n        \"id\": \"intro\",\n        \"type\": \"cover\",\n        \"content\": {\n          \"title\": \"Пакеты занятий\"\n        }\n      },\n      {\n        \"id\": \"calc\",\n        \"type\": \"calculator\",\n        \"min\": 4,\n        \"max\": 48,\n        \"step\": 4,\n        \"default\": 16,\n        \"pricePer\": 2000,\n        \"discounts\": [\n          {\n            \"from\": 16,\n            \"pct\": 10\n          },\n          {\n            \"from\": 32,\n            \"pct\": 20\n          }\n        ]\n      },\n      {\n        \"id\": \"members\",\n        \"type\": \"calculator\",\n        \"min\": 4,\n        \"max\": 48,\n        \"step\": 4,\n        \"default\": 16,\n        \"pricePer\": 800,\n        \"discounts\": [\n          {\n            \"from\": 16,\n            \"pct\": 10\n          },\n          {\n            \"from\": 32,\n            \"pct\": 20\n          }\n        ],\n        \"segments\": [\n          \"member\"\n        ]\n      }\n    ]\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set(\"wfRevision\", String(pm.response.json().revision));",
+              "pm.test(\"Ревизия черновика выросла\", () => pm.expect(pm.response.json().revision).to.be.above(1));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "72 · Расчёт в редакторе с новой ценой · 28 800 ₽",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{wfEditor}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings/{{wfId}}/blocks/calc/calculate",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"quantity\": 16\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Количество, сумма до скидки, скидка, итог и цена занятия\", () => {",
+              "  pm.expect(pm.response.json()).to.include({quantity:16, subtotal:32000, discountPct:10, total:28800, pricePerLesson:1800, currency:\"RUB\"});",
+              "});",
+              "pm.collectionVariables.set(\"wfEditorTotal\", String(pm.response.json().total));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "73 · Посетитель до повторной публикации · прежние 20 160 ₽",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/public/landings/{{wfSlug}}/blocks/calc/calculate",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"quantity\": 16\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Количество, сумма до скидки, скидка, итог и цена занятия\", () => {",
+              "  pm.expect(pm.response.json()).to.include({quantity:16, subtotal:22400, discountPct:10, total:20160, pricePerLesson:1260, currency:\"RUB\"});",
+              "});",
+              "pm.test(\"Сумма посетителя меньше суммы в редакторе\", () => pm.expect(pm.response.json().total).to.be.below(Number(pm.collectionVariables.get(\"wfEditorTotal\"))));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "74 · Опубликовать повторно",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{wfEditor}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings/{{wfId}}/publish",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"revision\": {{wfRevision}}\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Опубликована новая ревизия\", () => pm.expect(String(pm.response.json().publishedRevision)).to.eql(pm.collectionVariables.get(\"wfRevision\")));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "75 · Посетитель после повторной публикации · 28 800 ₽",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/public/landings/{{wfSlug}}/blocks/calc/calculate",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"quantity\": 16\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Количество, сумма до скидки, скидка, итог и цена занятия\", () => {",
+              "  pm.expect(pm.response.json()).to.include({quantity:16, subtotal:32000, discountPct:10, total:28800, pricePerLesson:1800, currency:\"RUB\"});",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "76 · Неверный шаг в редакторе · 400",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{wfEditor}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings/{{wfId}}/blocks/calc/calculate",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"quantity\": 17\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Ответ указывает поле quantity\", () => {",
+              "  pm.expect(Object.keys(pm.response.json().errors)).to.include(\"quantity\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "77 · Неверный шаг у посетителя · 400",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/public/landings/{{wfSlug}}/blocks/calc/calculate",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"quantity\": 17\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Ответ указывает поле quantity\", () => {",
+              "  pm.expect(Object.keys(pm.response.json().errors)).to.include(\"quantity\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "78 · Чужой владелец · 404",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{wfOther}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings/{{wfId}}/blocks/calc/calculate",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"quantity\": 16\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "79 · Без токена в редакторе · 401",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings/{{wfId}}/blocks/calc/calculate",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"quantity\": 16\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "80 · Гость не видит блок участника · 404",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/public/landings/{{wfSlug}}/blocks/members/calculate",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"quantity\": 16\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "81 · Сегмент участника в редакторе · 11 520 ₽",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{wfEditor}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings/{{wfId}}/blocks/members/calculate?segment=member",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"quantity\": 16\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Количество, сумма до скидки, скидка, итог и цена занятия\", () => {",
+              "  pm.expect(pm.response.json()).to.include({quantity:16, subtotal:12800, discountPct:10, total:11520, pricePerLesson:720, currency:\"RUB\"});",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "82 · Снять с публикации",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{wfEditor}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings/{{wfId}}/unpublish",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"revision\": {{wfRevision}}\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Публикации больше нет\", () => pm.expect(pm.response.json().publishedRevision).to.eql(null));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "83 · Посетитель после снятия · 404",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/public/landings/{{wfSlug}}/blocks/calc/calculate",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"quantity\": 16\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "84 · Расчёт в редакторе после снятия · 28 800 ₽",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{wfEditor}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings/{{wfId}}/blocks/calc/calculate",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"quantity\": 16\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Количество, сумма до скидки, скидка, итог и цена занятия\", () => {",
+              "  pm.expect(pm.response.json()).to.include({quantity:16, subtotal:32000, discountPct:10, total:28800, pricePerLesson:1800, currency:\"RUB\"});",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "85 · Удалить тестовый лендинг",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{wfEditor}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings/{{wfId}}?revision={{wfRevision}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "86 · Тестовый лендинг удалён · 404",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{wfEditor}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/landings/{{wfId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "87 · Демо-страница seed-course на месте · 200",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/public/landings/seed-course"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
