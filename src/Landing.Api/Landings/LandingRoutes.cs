@@ -14,7 +14,10 @@ internal static class LandingRoutes
     public static void MapLandingRoutes(this WebApplication app)
     {
         var editor = app.MapGroup("/api/landings").RequireAuthorization("partner").WithTags("Editor");
-        editor.MapGet("", List).Produces<LandingList>();
+        editor.MapGet("", List).Produces<LandingList>()
+            .WithDescription("Optional q: a case-insensitive substring of the draft name or the slug. Surrounding spaces are ignored, " +
+                "an empty q filters nothing, and % and _ are searched literally. The owner filter, the search, total and paging run in PostgreSQL; " +
+                "total counts every match regardless of offset and limit.");
         editor.MapPost("", Create).Produces<DraftView>(201);
         editor.MapGet("/{id:guid}", GetDraft).Produces<DraftView>();
         editor.MapGet("/{id:guid}/preview", Preview).Produces<EditorPublishedView>()
@@ -62,7 +65,7 @@ internal static class LandingRoutes
     // offset and limit arrive as text: a typed int parameter would turn "abc" or an overflowing
     // number into a binding exception, which the exception handler reports as 500 instead of 400.
     private static async Task<IResult> List(ClaimsPrincipal user, LandingDb db, CancellationToken ct,
-        string? offset = null, string? limit = null)
+        string? offset = null, string? limit = null, string? q = null)
     {
         var errors = new Dictionary<string, string[]>();
         var skip = ParseQueryInt(offset, "offset", 0, 0, int.MaxValue, "an integer, 0 or greater", errors);
@@ -70,7 +73,15 @@ internal static class LandingRoutes
         if (errors.Count > 0) return Results.ValidationProblem(errors);
 
         var owner = PartnerId(user);
-        var mine = db.Landings.AsNoTracking().Where(p => p.PartnerId == owner);
+        IQueryable<LandingPage> pages = db.Landings;
+        if (LandingSearch.Pattern(q) is { } pattern)
+        {
+            // The pattern is a parameter, never part of the SQL text. ->> reads the draft name as text; a draft without
+            // a name simply does not match by name.
+            pages = db.Landings.FromSqlInterpolated(
+                $@"SELECT * FROM landings WHERE ""Slug"" ILIKE {pattern} ESCAPE '\' OR ""Draft"" ->> 'name' ILIKE {pattern} ESCAPE '\'");
+        }
+        var mine = pages.AsNoTracking().Where(p => p.PartnerId == owner);
         var total = await mine.CountAsync(ct);
         // Slug is unique, so ordering by it is total and pages never overlap.
         var rows = await mine.OrderBy(p => p.Slug).Skip(skip).Take(take)
