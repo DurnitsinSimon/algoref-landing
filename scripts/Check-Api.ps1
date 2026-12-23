@@ -540,6 +540,59 @@ $prevBody = $prevOperation.requestBody.content.'application/json'.schema
 if ($prevBody.'$ref') { $prevBody = $prevSchema.components.schemas.($prevBody.'$ref'.Split('/')[-1]) }
 Check ($prevBody.required -contains 'quantity' -and $prevBody.properties.quantity.type -eq 'integer') 'OpenAPI requires integer quantity in the editor request'
 
+# BE-09: search in the partner's own list. The script file is ASCII-only, so Cyrillic words are built from code points.
+function Ru([int[]]$codes) { -join ($codes | ForEach-Object { [char]$_ }) }
+$ruFestival = Ru 0x0424, 0x0435, 0x0441, 0x0442, 0x0438, 0x0432, 0x0430, 0x043B, 0x044C   # Festival, capitalized
+$ruMixed = Ru 0x0444, 0x0415, 0x0441, 0x0442, 0x0418, 0x0412, 0x0430, 0x043B, 0x044C      # the same word in mixed case
+$ruCourse = Ru 0x041A, 0x0443, 0x0440, 0x0441                                              # Course
+function SearchPage($name) {
+    @{ app = 'lp-editor'; version = 2; name = $name; type = 'course'; siteStyle = @{}
+       blocks = @(@{ id = 'intro'; type = 'cover'; content = @{ title = 'x' } }) }
+}
+function Search($headers, $query, $paging = '') {
+    Request GET ('/api/landings?q=' + [uri]::EscapeDataString($query) + $paging) 200 $headers
+}
+
+$srch = 'srch' + [guid]::NewGuid().ToString('N').Substring(0, 12)
+$srchA1 = Request POST '/api/landings' 201 $editor @{ slug = "$srch-alpha"; content = (SearchPage "$ruFestival $srch") }
+$srchA2 = Request POST '/api/landings' 201 $editor @{ slug = "$srch-beta"; content = (SearchPage "$ruCourse 100%_$srch") }
+$srchA3 = Request POST '/api/landings' 201 $editor @{ slug = "other-$srch"; content = (SearchPage 'School') }
+$srchB1 = Request POST '/api/landings' 201 $other @{ slug = "$srch-bravo"; content = (SearchPage "$ruFestival $srch") }
+$srchOwn = @($srchA1.id, $srchA2.id, $srchA3.id)
+
+$srchFound = Search $editor $srch
+Check ($srchFound.total -eq 3 -and @($srchFound.items | Where-Object { $srchOwn -contains $_.id }).Count -eq 3 -and
+    -not ($srchFound.items.id -contains $srchB1.id)) 'Search finds the own pages by name and slug and never another partner page'
+$srchCard = $srchFound.items | Where-Object id -eq $srchA1.id
+Check ($srchCard.slug -eq "$srch-alpha" -and $srchCard.type -eq 'course' -and $srchCard.revision -eq 1 -and
+    $null -ne $srchCard.PSObject.Properties['blockCount'] -and $null -ne $srchCard.PSObject.Properties['updatedAt']) 'Cards found by search keep the list structure'
+Check ((Search $editor "  $srch  ").total -eq 3) 'Spaces around the query are ignored'
+$srchAll = Request GET '/api/landings' 200 $editor
+Check ((Search $editor '').total -eq $srchAll.total -and (Search $editor '   ').total -eq $srchAll.total) 'An empty query keeps the old behavior'
+$srchCase = Search $editor "$ruMixed $srch"
+Check ($srchCase.total -eq 1 -and $srchCase.items[0].id -eq $srchA1.id) 'Cyrillic name search ignores case'
+$srchSlug = Search $editor "$srch-ALPHA"
+Check ($srchSlug.total -eq 1 -and $srchSlug.items[0].id -eq $srchA1.id) 'Slug search ignores case'
+Check ((Search $editor "%$srch").total -eq 0) 'Percent sign is searched literally, not as a wildcard'
+$srchUnderscore = Search $editor "_$srch"
+Check ($srchUnderscore.total -eq 1 -and $srchUnderscore.items[0].id -eq $srchA2.id) 'Underscore is searched literally, not as a single-character wildcard'
+Check ((Search $editor "100%_$srch").total -eq 1) 'A query with both special characters finds the page that contains them'
+
+$srchFirst = Search $editor $srch '&limit=2&offset=0'
+$srchSecond = Search $editor $srch '&limit=2&offset=2'
+$srchPaged = @($srchFirst.items.id) + @($srchSecond.items.id)
+Check ($srchFirst.total -eq 3 -and $srchSecond.total -eq 3 -and $srchFirst.items.Count -eq 2 -and $srchSecond.items.Count -eq 1 -and
+    @($srchPaged | Select-Object -Unique).Count -eq 3 -and @($srchPaged | Where-Object { $srchOwn -contains $_ }).Count -eq 3) 'Total counts all matches and the second page holds the rest'
+$srchNone = Search $editor "$srch-nothing"
+Check ($srchNone.total -eq 0 -and $srchNone.items.Count -eq 0) 'A query without matches gives an empty list'
+$srchB = Search $other $srch
+Check ($srchB.total -eq 1 -and $srchB.items[0].id -eq $srchB1.id) 'The other partner finds only their own page'
+Check ((Search $newPartner $srch).total -eq 0) 'A partner without pages gets an empty result'
+$srchSchema = Request GET '/openapi/v1.json' 200
+Check ($null -ne ($srchSchema.paths.'/api/landings'.get.parameters | Where-Object name -eq 'q')) 'OpenAPI describes the q parameter of the list'
+Request GET "/api/landings?q=$srch" 401
+Request GET '/api/landings?q=x&limit=0' 400 $editor
+
 Write-Host "Editor v2: $base$live"
 
 Write-Host "Responsive landing: $base$livePath"

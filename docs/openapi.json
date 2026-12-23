@@ -233,6 +233,7 @@
         "tags": [
           "Editor"
         ],
+        "description": "Optional q: a case-insensitive substring of the draft name or the slug. Surrounding spaces are ignored, an empty q filters nothing, and % and _ are searched literally. The owner filter, the search, total and paging run in PostgreSQL; total counts every match regardless of offset and limit.",
         "parameters": [
           {
             "name": "offset",
@@ -243,6 +244,13 @@
           },
           {
             "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
             "in": "query",
             "schema": {
               "type": "string"
