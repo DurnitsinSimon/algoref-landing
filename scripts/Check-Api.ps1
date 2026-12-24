@@ -593,6 +593,80 @@ Check ($null -ne ($srchSchema.paths.'/api/landings'.get.parameters | Where-Objec
 Request GET "/api/landings?q=$srch" 401
 Request GET '/api/landings?q=x&limit=0' 400 $editor
 
+# BE-10: status and type filters and sorting of the partner's own list
+function TypedPage($name, $type) {
+    @{ app = 'lp-editor'; version = 2; name = $name; type = $type; siteStyle = @{}
+       blocks = @(@{ id = 'intro'; type = 'cover'; content = @{ title = 'x' } }) }
+}
+function Own($extra, $headers = $editor) { Request GET "/api/landings?q=$flt$extra" 200 $headers }
+function SameIds($result, $expected) {
+    $got = @($result.items.id | Sort-Object); $want = @($expected | Sort-Object)
+    ($result.total -eq $want.Count) -and ($got.Count -eq $want.Count) -and (($got -join ',') -eq ($want -join ','))
+}
+
+$flt = 'flt' + [guid]::NewGuid().ToString('N').Substring(0, 12)
+$fltDraft = Request POST '/api/landings' 201 $editor @{ slug = "$flt-a-draft"; content = (TypedPage "Draft $flt" 'event') }
+$fltPub = Request POST '/api/landings' 201 $editor @{ slug = "$flt-b-published"; content = (TypedPage "Published $flt" 'school') }
+$null = Request POST "/api/landings/$($fltPub.id)/publish" 200 $editor @{ revision = $fltPub.revision }
+$fltChanged = Request POST '/api/landings' 201 $editor @{ slug = "$flt-c-changed"; content = (TypedPage "Changed $flt" 'group') }
+$null = Request POST "/api/landings/$($fltChanged.id)/publish" 200 $editor @{ revision = $fltChanged.revision }
+$fltEdited = Request PUT "/api/landings/$($fltChanged.id)" 200 $editor @{ revision = $fltChanged.revision; content = (TypedPage "Changed $flt v2" 'group') }
+$fltCourse = Request POST '/api/landings' 201 $editor @{ slug = "$flt-d-course"; content = (TypedPage "Course $flt" 'course') }
+$null = Request POST "/api/landings/$($fltCourse.id)/publish" 200 $editor @{ revision = $fltCourse.revision }
+$fltOther = Request POST '/api/landings' 201 $other @{ slug = "$flt-e-other"; content = (TypedPage "Other $flt" 'event') }
+$fltOwn = @($fltDraft.id, $fltPub.id, $fltChanged.id, $fltCourse.id)
+
+Check ((SameIds (Own '') $fltOwn) -and -not ((Own '').items.id -contains $fltOther.id)) 'Without filters every state is listed and another partner page is not'
+Check ((SameIds (Own '&status=draft') @($fltDraft.id)) -and (SameIds (Own '&status=published') @($fltPub.id, $fltCourse.id)) -and
+    (SameIds (Own '&status=changed') @($fltChanged.id))) 'Status separates draft, published and changed pages'
+Check ((SameIds (Own '&type=event') @($fltDraft.id)) -and (SameIds (Own '&type=school') @($fltPub.id)) -and
+    (SameIds (Own '&type=group') @($fltChanged.id)) -and (SameIds (Own '&type=course') @($fltCourse.id))) 'Type filters by the type of the current draft'
+Check ((SameIds (Own '&status=published&type=course') @($fltCourse.id)) -and (SameIds (Own '&status=changed&type=school') @())) 'Status and type combine'
+$fltP1 = Own '&status=published&limit=1&offset=0'
+$fltP2 = Own '&status=published&limit=1&offset=1'
+Check ($fltP1.total -eq 2 -and $fltP2.total -eq 2 -and $fltP1.items.Count -eq 1 -and $fltP2.items.Count -eq 1 -and
+    $fltP1.items[0].id -ne $fltP2.items[0].id) 'Filters keep total and paging consistent'
+Check ((Own '&status=draft&limit=1' $other).total -eq 1 -and (Own '&status=draft' $other).items[0].id -eq $fltOther.id -and
+    (Own '&status=published' $other).total -eq 0) 'The other partner filters only their own pages'
+Check ((Own '&status=draft' $newPartner).total -eq 0) 'A partner without pages gets an empty result'
+
+# Updated sort: the freshest save first. Order of saves above: draft, published, changed (edited later), course.
+Check (((Own '&sort=updated').items.id -join ',') -eq (@($fltCourse.id, $fltChanged.id, $fltPub.id, $fltDraft.id) -join ',')) 'sort=updated puts the freshest first'
+$fltBySlug = (Own '').items.id -join ','
+Check (($fltBySlug -eq (@($fltDraft.id, $fltPub.id, $fltChanged.id, $fltCourse.id) -join ',')) -and
+    (((Own '&sort=slug').items.id -join ',') -eq $fltBySlug)) 'The default sort is by slug'
+$fltSorted = Request GET '/api/landings?sort=updated&limit=100' 200 $editor
+$fltOrdered = $true; $fltSeenEmpty = $false; $fltPrev = $null
+foreach ($fltItem in $fltSorted.items) {
+    if ($null -eq $fltItem.updatedAt) { $fltSeenEmpty = $true; continue }
+    $fltDate = [datetime]$fltItem.updatedAt
+    if ($fltSeenEmpty -or ($null -ne $fltPrev -and $fltDate -gt $fltPrev)) { $fltOrdered = $false }
+    $fltPrev = $fltDate
+}
+Check $fltOrdered 'sort=updated lists dated pages from fresh to old and pages without a date last'
+
+# Unpublishing moves a page to draft.
+$null = Request POST "/api/landings/$($fltPub.id)/unpublish" 200 $editor @{ revision = $fltPub.revision }
+Check ((SameIds (Own '&status=draft') @($fltDraft.id, $fltPub.id)) -and (SameIds (Own '&status=published') @($fltCourse.id))) 'Unpublish moves a published page to draft'
+$null = Request POST "/api/landings/$($fltChanged.id)/unpublish" 200 $editor @{ revision = $fltEdited.revision }
+Check ((SameIds (Own '&status=changed') @()) -and (SameIds (Own '&status=draft') @($fltDraft.id, $fltPub.id, $fltChanged.id))) 'Unpublish moves a changed page to draft'
+
+BadQuery '/api/landings?status=bogus' 'status'
+BadQuery '/api/landings?type=landing' 'type'
+BadQuery '/api/landings?sort=newest' 'sort'
+BadQuery '/api/landings?status=Draft' 'status'
+$fltSchema = Request GET '/openapi/v1.json' 200
+$fltParams = @($fltSchema.paths.'/api/landings'.get.parameters | ForEach-Object { $_.name })
+Check (($fltParams -contains 'status') -and ($fltParams -contains 'type') -and ($fltParams -contains 'sort')) 'OpenAPI describes status, type and sort'
+
+if ($CheckSeed) {
+    function SeedIn($slug, $extra) { (Request GET "/api/landings?q=$slug$extra" 200 $editor).total }
+    Check ((SeedIn 'seed-draft' '&status=draft') -eq 1 -and (SeedIn 'seed-draft' '&status=published') -eq 0 -and (SeedIn 'seed-draft' '&status=changed') -eq 0) 'Seed draft is a draft'
+    Check ((SeedIn 'seed-course' '&status=published') -eq 1 -and (SeedIn 'seed-course' '&status=draft') -eq 0 -and (SeedIn 'seed-course' '&type=course') -eq 1) 'Seed course is published'
+    Check ((SeedIn 'seed-event' '&status=changed') -eq 1 -and (SeedIn 'seed-event' '&status=published') -eq 0 -and (SeedIn 'seed-event' '&status=draft') -eq 0) 'Seed festival is published with unpublished edits'
+    Check ((SeedIn 'seed-partner-b' '') -eq 0 -and (Request GET '/api/landings?q=seed-partner-b' 200 $other).total -eq 1) 'The seed page of partner B stays out of partner A results'
+}
+
 Write-Host "Editor v2: $base$live"
 
 Write-Host "Responsive landing: $base$livePath"

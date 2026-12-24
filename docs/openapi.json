@@ -233,7 +233,7 @@
         "tags": [
           "Editor"
         ],
-        "description": "Optional q: a case-insensitive substring of the draft name or the slug. Surrounding spaces are ignored, an empty q filters nothing, and % and _ are searched literally. The owner filter, the search, total and paging run in PostgreSQL; total counts every match regardless of offset and limit.",
+        "description": "Optional filters: status (draft, published or changed), type (event, school, group or course), and q, a case-insensitive substring of the draft name or the slug. sort is slug (default) or updated: the most recently saved first, pages without a date last, equal dates by slug. Without a filter every state is shown; an unknown value is 400 with the parameter name. Surrounding spaces in q are ignored, an empty q filters nothing, and % and _ are searched literally. The owner filter, the search, total and paging run in PostgreSQL; total counts every match regardless of offset and limit.",
         "parameters": [
           {
             "name": "offset",
@@ -251,6 +251,27 @@
           },
           {
             "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
             "in": "query",
             "schema": {
               "type": "string"

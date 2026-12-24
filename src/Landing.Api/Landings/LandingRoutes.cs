@@ -15,7 +15,10 @@ internal static class LandingRoutes
     {
         var editor = app.MapGroup("/api/landings").RequireAuthorization("partner").WithTags("Editor");
         editor.MapGet("", List).Produces<LandingList>()
-            .WithDescription("Optional q: a case-insensitive substring of the draft name or the slug. Surrounding spaces are ignored, " +
+            .WithDescription("Optional filters: status (draft, published or changed), type (event, school, group or course), " +
+                "and q, a case-insensitive substring of the draft name or the slug. sort is slug (default) or updated: the most recently " +
+                "saved first, pages without a date last, equal dates by slug. Without a filter every state is shown; an unknown value is 400 " +
+                "with the parameter name. Surrounding spaces in q are ignored, " +
                 "an empty q filters nothing, and % and _ are searched literally. The owner filter, the search, total and paging run in PostgreSQL; " +
                 "total counts every match regardless of offset and limit.");
         editor.MapPost("", Create).Produces<DraftView>(201);
@@ -65,26 +68,20 @@ internal static class LandingRoutes
     // offset and limit arrive as text: a typed int parameter would turn "abc" or an overflowing
     // number into a binding exception, which the exception handler reports as 500 instead of 400.
     private static async Task<IResult> List(ClaimsPrincipal user, LandingDb db, CancellationToken ct,
-        string? offset = null, string? limit = null, string? q = null)
+        string? offset = null, string? limit = null, string? q = null, string? status = null,
+        [FromQuery(Name = "type")] string? kind = null, string? sort = null)
     {
         var errors = new Dictionary<string, string[]>();
         var skip = ParseQueryInt(offset, "offset", 0, 0, int.MaxValue, "an integer, 0 or greater", errors);
         var take = ParseQueryInt(limit, "limit", DefaultPageSize, 1, MaxPageSize, $"an integer from 1 to {MaxPageSize}", errors);
+        var filters = LandingListFilters.Parse(status, kind, sort, errors);
         if (errors.Count > 0) return Results.ValidationProblem(errors);
 
         var owner = PartnerId(user);
-        IQueryable<LandingPage> pages = db.Landings;
-        if (LandingSearch.Pattern(q) is { } pattern)
-        {
-            // The pattern is a parameter, never part of the SQL text. ->> reads the draft name as text; a draft without
-            // a name simply does not match by name.
-            pages = db.Landings.FromSqlInterpolated(
-                $@"SELECT * FROM landings WHERE ""Slug"" ILIKE {pattern} ESCAPE '\' OR ""Draft"" ->> 'name' ILIKE {pattern} ESCAPE '\'");
-        }
-        var mine = pages.AsNoTracking().Where(p => p.PartnerId == owner);
+        var mine = Matching(db, LandingSearch.Pattern(q), filters.Type).AsNoTracking().Where(p => p.PartnerId == owner);
+        if (filters.Status is not null) mine = mine.Where(LandingListFilters.StatusPredicate(filters.Status));
         var total = await mine.CountAsync(ct);
-        // Slug is unique, so ordering by it is total and pages never overlap.
-        var rows = await mine.OrderBy(p => p.Slug).Skip(skip).Take(take)
+        var rows = await LandingListFilters.Order(mine, filters.Sort).Skip(skip).Take(take)
             .Select(p => new { p.Id, p.Slug, p.Draft, p.Revision, p.PublishedRevision, p.UpdatedAt })
             .ToListAsync(ct);
 
@@ -95,6 +92,19 @@ internal static class LandingRoutes
         }).ToArray();
         return Results.Ok(new LandingList(items, total));
     }
+
+    // The draft name and type live inside the jsonb draft, so the search and the type filter are written in SQL. Both values
+    // are parameters, never part of the SQL text. ->> reads a field as text; a draft without it simply does not match.
+    private static IQueryable<LandingPage> Matching(LandingDb db, string? pattern, string? type) => (pattern, type) switch
+    {
+        (not null, not null) => db.Landings.FromSqlInterpolated(
+            $@"SELECT * FROM landings WHERE (""Slug"" ILIKE {pattern} ESCAPE '\' OR ""Draft"" ->> 'name' ILIKE {pattern} ESCAPE '\') AND ""Draft"" ->> 'type' = {type}"),
+        (not null, null) => db.Landings.FromSqlInterpolated(
+            $@"SELECT * FROM landings WHERE ""Slug"" ILIKE {pattern} ESCAPE '\' OR ""Draft"" ->> 'name' ILIKE {pattern} ESCAPE '\'"),
+        (null, not null) => db.Landings.FromSqlInterpolated(
+            $@"SELECT * FROM landings WHERE ""Draft"" ->> 'type' = {type}"),
+        _ => db.Landings
+    };
 
     private static async Task<IResult> Create(CreateLanding input, ClaimsPrincipal user, LandingDb db, CancellationToken ct)
     {
