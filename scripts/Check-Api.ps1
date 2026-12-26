@@ -667,6 +667,55 @@ if ($CheckSeed) {
     Check ((SeedIn 'seed-partner-b' '') -eq 0 -and (Request GET '/api/landings?q=seed-partner-b' 200 $other).total -eq 1) 'The seed page of partner B stays out of partner A results'
 }
 
+# BE-11: batch restore of saved courses
+$resolve = '/api/catalog/courses/resolve'
+function ResolveCourses($headers, $ids) { Request POST $resolve 200 $headers @{ externalIds = $ids } }
+$resCoursesA = (Request GET "${courses}?limit=100" 200 $editor).items
+$resCoursesB = (Request GET "${courses}?limit=100" 200 $other).items
+$resPython = $resCoursesA | Where-Object externalId -eq 'demo-a-python'
+$resCSharp = $resCoursesA | Where-Object externalId -eq 'demo-a-csharp'
+$resTitlesB = @($resCoursesB | ForEach-Object { $_.title })
+
+$res1 = ResolveCourses $editor @('demo-a-python', 'demo-a-csharp')
+Check ($res1.items.Count -eq 2 -and $res1.items[0].externalId -eq 'demo-a-python' -and $res1.items[0].title -eq $resPython.title -and
+    $res1.items[1].externalId -eq 'demo-a-csharp' -and $res1.items[1].title -eq $resCSharp.title -and $res1.unavailableIds.Count -eq 0) 'Resolve returns externalId and title of available courses'
+$res2 = ResolveCourses $editor @('demo-a-csharp', 'demo-a-python', 'demo-a-csharp', 'demo-a-python')
+Check ((@($res2.items | ForEach-Object { $_.externalId }) -join ',') -eq 'demo-a-csharp,demo-a-python' -and $res2.unavailableIds.Count -eq 0) 'Resolve keeps the order of first appearance and removes repeats'
+$res3 = ResolveCourses $editor @('demo-b-web', 'no-such-course', 'demo-a-python', 'demo-b-web', 'no-such-course')
+Check ($res3.items.Count -eq 1 -and $res3.items[0].externalId -eq 'demo-a-python' -and
+    (@($res3.unavailableIds) -join ',') -eq 'demo-b-web,no-such-course' -and
+    -not (@($res3.items | ForEach-Object { $_.title }) | Where-Object { $resTitlesB -contains $_ })) 'A foreign and an unknown ID both land in unavailableIds without a title'
+$res3Json = $res3 | ConvertTo-Json -Depth 5
+Check (-not ($resTitlesB | Where-Object { $res3Json.Contains($_) })) 'The answer never mentions the title of a foreign course'
+$res4 = ResolveCourses $other @('demo-b-design', 'demo-a-python', 'demo-b-web')
+Check ((@($res4.items | ForEach-Object { $_.externalId }) -join ',') -eq 'demo-b-design,demo-b-web' -and
+    (@($res4.unavailableIds) -join ',') -eq 'demo-a-python') 'The other partner restores only their own courses'
+$res5 = ResolveCourses $newPartner @('demo-a-python', 'demo-b-web')
+Check ($res5.items.Count -eq 0 -and $res5.unavailableIds.Count -eq 2) 'A partner without courses gets every ID as unavailable'
+$res6 = ResolveCourses $editor @(1..100 | ForEach-Object { "none-$_" })
+Check ($res6.items.Count -eq 0 -and $res6.unavailableIds.Count -eq 100) 'One hundred IDs are accepted'
+
+Request POST $resolve 401 @{} @{ externalIds = @('demo-a-python') }
+Request POST $resolve 403 $member @{ externalIds = @('demo-a-python') }
+BadBody POST $resolve @{ externalIds = @(1..101 | ForEach-Object { "none-$_" }) } 'externalIds'
+BadBody POST $resolve @{ externalIds = @(1..101 | ForEach-Object { 'demo-a-python' }) } 'externalIds'
+BadBody POST $resolve @{ externalIds = @() } 'externalIds'
+BadBody POST $resolve @{} 'externalIds'
+BadBody POST $resolve @{ externalIds = 'demo-a-python' } 'externalIds'
+BadBody POST $resolve @{ externalIds = @('demo-a-python', '') } 'externalIds'
+BadBody POST $resolve @{ externalIds = @('demo-a-python', '   ') } 'externalIds'
+BadBody POST $resolve @{ externalIds = @('demo-a-python', $null) } 'externalIds'
+BadBody POST $resolve @{ externalIds = @(1, 2) } 'externalIds'
+Request POST $resolve 400 $editor '{invalid'
+
+$resSearch = Request GET "${courses}?q=Python" 200 $editor
+Check ($resSearch.items.Count -eq 1 -and $resSearch.items[0].externalId -eq 'demo-a-python') 'The existing course search keeps working'
+$resSchema = Request GET '/openapi/v1.json' 200
+$resOperation = $resSchema.paths.'/api/catalog/courses/resolve'.post
+$resBody = $resOperation.requestBody.content.'application/json'.schema
+if ($resBody.'$ref') { $resBody = $resSchema.components.schemas.($resBody.'$ref'.Split('/')[-1]) }
+Check ($null -ne $resOperation.responses.'200'.content.'application/json'.schema -and $resBody.properties.externalIds.type -eq 'array') 'OpenAPI describes the resolve request and response'
+
 Write-Host "Editor v2: $base$live"
 
 Write-Host "Responsive landing: $base$livePath"

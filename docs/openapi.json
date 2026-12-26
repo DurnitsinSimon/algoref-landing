@@ -161,6 +161,63 @@
         }
       }
     },
+    "/api/catalog/courses/resolve": {
+      "post": {
+        "tags": [
+          "Catalog"
+        ],
+        "description": "Restores the cards of saved courses. Body: { \"externalIds\": [\"demo-a-python\"] } with 1 to 100 non-empty IDs. items holds externalId and title of every course available to the partner, in the order of first appearance and without repeats. unavailableIds holds every other ID, foreign or unknown alike, with no title. The partner comes from authorization. 400 names externalIds for a missing, empty or too long array and for an empty or non-string entry.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "required": [
+                  "externalIds"
+                ],
+                "type": "object",
+                "properties": {
+                  "externalIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourseResolveResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
     "/api/media/images": {
       "post": {
         "tags": [
@@ -727,6 +784,27 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "CourseResolveResponse": {
+        "required": [
+          "items",
+          "unavailableIds"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CourseItem"
+            }
+          },
+          "unavailableIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
