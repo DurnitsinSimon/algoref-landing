@@ -27,4 +27,14 @@ internal sealed class DemoCourseCatalog : ICourseCatalog
             .ToArray();
         return Task.FromResult(matches);
     }
+
+    public Task<IReadOnlyList<CourseItem>> FindAsync(string partnerId, IReadOnlyCollection<string> externalIds, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var wanted = externalIds.ToHashSet(StringComparer.Ordinal);
+        IReadOnlyList<CourseItem> found = (Courses.GetValueOrDefault(partnerId) ?? [])
+            .Where(course => wanted.Contains(course.ExternalId))
+            .ToArray();
+        return Task.FromResult(found);
+    }
 }
